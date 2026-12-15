@@ -3,7 +3,7 @@ title: 'Slide-overs'
 description: 'Open forms in a side panel of the admin panel, like the brand and attribute forms of Shopper.'
 ---
 
-The admin panel opens most short forms in a panel that slides in from the side of the screen: brands, attributes, shipping options and team members, among others. Each panel is a Livewire component that extends `Laravelcm\LivewireSlideOvers\SlideOverComponent`, and the admin layout renders the panels that are open. Your own panels work the same way, with a [form](/3.x/extending/forms) inside.
+The admin panel opens most short forms in a panel that slides in from the side of the screen: brands, attributes, shipping options and team members, among others. Each panel is a Livewire component that extends `Laravelcm\LivewireSlideOvers\SlideOverComponent`, and the admin layout, `x-shopper::layouts.app`, renders the panels that are open. A page opens a panel only when it uses that layout, as described in [Controllers](/3.x/extending/controllers). Your own panels work the same way, with a [form](/3.x/extending/forms) inside.
 
 ## Creating a Slide-over [#creating-a-slide-over]
 

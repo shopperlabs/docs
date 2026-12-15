@@ -1,13 +1,13 @@
 ---
 title: Money
-description: How Shopper stores amounts as integers in cents, handles zero-decimal currencies, and formats prices in PHP, the admin panel and the Store API.
+description: How Shopper stores amounts as integers in cents, handles zero-decimal and three-decimal currencies, and formats prices in PHP, the admin panel and the Store API.
 ---
 
-Every amount Shopper stores, from a product price to an order total, is an integer in cents. This page explains that convention, the columns that hold amounts, how zero-decimal currencies differ, how to format an amount for display and convert a customer's input, and what the Store API returns. Prices per currency, the `HasPrices` trait and the `Price` model are on the [Pricing](/3.x/pricing) page, and the list of currencies a store sells in on [Currencies](/3.x/currencies).
+Every amount Shopper stores, from a product price to an order total, is an integer in cents. This page explains that convention, the columns that hold amounts, how zero-decimal and three-decimal currencies differ, how to format an amount for display and convert a customer's input, and what the Store API returns. Prices per currency, the `HasPrices` trait and the `Price` model are on the [Pricing](/3.x/pricing) page, and the list of currencies a store sells in on [Currencies](/3.x/currencies).
 
 ## Amounts in Cents
 
-Shopper stores an amount as a whole number of cents of its currency. A Classic T-Shirt sold at $29.99 is stored as `2999`, and an order of €1,250.00 as `125000`. Currencies without a minor unit in use, such as the CFA franc or the Japanese yen, are stored in whole units, as described in [Zero-Decimal Currencies](#zero-decimal-currencies).
+Shopper stores an amount as a whole number of cents of its currency. A Classic T-Shirt sold at $29.99 is stored as `2999`, and an order of €1,250.00 as `125000`. Currencies without a minor unit in use, such as the CFA franc or the Japanese yen, are stored in whole units, as described in [Zero-Decimal Currencies](#zero-decimal-currencies). Currencies with three decimals, such as the Kuwaiti dinar, are stored in thousandths, as described in [Three-Decimal Currencies](#three-decimal-currencies).
 
 | Displayed price | Currency | Stored value |
 |-----------------|----------|--------------|
@@ -15,10 +15,11 @@ Shopper stores an amount as a whole number of cents of its currency. A Classic T
 | €1,250.00 | EUR | `125000` |
 | 15,000 FCFA | XAF | `15000` |
 | ¥1,500 | JPY | `1500` |
+| KWD 12.345 | KWD | `12345` |
 
 Integers keep the arithmetic exact. A float cannot hold most decimal prices: in PHP, `0.1 + 0.2` gives `0.30000000000000004` and `19.99 * 100` gives `1998.9999999999998`. With integers, a cart subtotal is the exact sum of its lines, and rounding only happens where a fraction of a cent appears: Shopper rounds each tax amount, each percentage discount and each share of a fixed discount spread over several lines to a whole cent with `round()` when it computes them.
 
-The same integers go to the payment provider without conversion. A payment driver receives the amount to charge as an `int` in cents, which is the unit Stripe expects.
+The same integers go to the payment provider without conversion. A payment driver receives the amount to charge as an `int` in the unit Shopper stores: cents, whole units for a zero-decimal currency and thousandths for a three-decimal one, which is the unit Stripe expects.
 
 ## Amount Columns
 
@@ -45,7 +46,7 @@ Every database column that holds money is an integer column, except the two stri
 | `campaigns` | `budget_amount`, `spent_amount` |
 | `campaign_budget_movements` | `amount`, `balance_after` |
 
-An amount is in the currency of its record: the `currency_code` of an order, a cart or a payment transaction, the `currency` of a refund, the currency of a price, the currency of the zone for a carrier option, and for a discount the currency of its zone, or the store default currency when it has no zone, and for a collection price rule the store default currency.
+An amount is in the currency of its record: the `currency_code` of an order, a cart or a payment transaction, the `currency` of a refund, the currency of a price, the currency of the zone for a carrier option, and for a discount the currency of its zone, or of its campaign when it has no zone, or the store default currency when it has neither, and for a collection price rule the store default currency.
 
 A few columns depend on another value. A discount `value`, and the `value_at_apply` and `discount_value_at_apply` copied on the order, hold cents for a `fixed_amount` discount and a percentage for a `percentage` discount. `discounts.min_required_value` is a string column: it holds cents when the requirement is a minimum purchase amount, and a number of items when it is a minimum quantity. `collection_rules.value` is a string column too: it holds cents for a `product_price` or `compare_at_price` rule. Rates are decimal columns: `order_tax_lines.rate` holds a percentage such as `20.0000`.
 
@@ -53,7 +54,7 @@ Totals are computed rather than stored. The `total` attribute of an order item i
 
 ## Formatting Amounts
 
-`shopper_money_format()` turns an amount in cents into a price for display. It divides the amount by 100, except for a zero-decimal currency, and formats it with Laravel's `Number::currency()` in the application locale returned by `app()->getLocale()`. Formatting relies on the `intl` PHP extension listed in the [requirements](/3.x/requirements).
+`shopper_money_format()` turns an amount in cents into a price for display. It divides the amount by `10 ** currency_decimals($currency)`, which is 100 for most currencies, 1,000 for a three-decimal currency and 1 for a zero-decimal one, and formats it with Laravel's `Number::currency()` in the application locale returned by `app()->getLocale()`. Formatting relies on the `intl` PHP extension listed in the [requirements](/3.x/requirements).
 
 ```blade title="resources/views/orders/show.blade.php"
 <p>Total: {{ shopper_money_format($order->price_amount, $order->currency_code) }}</p>
@@ -69,6 +70,7 @@ The locale decides the symbol, the separators and the position of the currency, 
 | `shopper_money_format(2999, 'EUR')` | €29.99 | 29,99 € |
 | `shopper_money_format(15000, 'XAF')` | FCFA 15,000 | 15 000 FCFA |
 | `shopper_money_format(1500, 'JPY')` | ¥1,500 | 1 500 JPY |
+| `shopper_money_format(12345, 'KWD')` | KWD 12.345 | 12,345 KWD |
 
 To hand a price to a view as one value, `Price::from()` returns an object with the `amount` in cents, the `currency` code and the `formatted` string. The currency defaults to the store default currency:
 
@@ -93,46 +95,52 @@ The default currency is the fallback for every amount that comes without a curre
 
 ## Zero-Decimal Currencies
 
-Some currencies have no minor unit in everyday use: nobody pays 15,000.50 FCFA. Shopper stores these currencies in whole units, so 15,000 FCFA is stored as `15000`. The `zero_decimal_currencies()` helper returns the list, which is fixed in `shopper/core`: BIF, CLP, DJF, GNF, HTG, JPY, KMF, KRW, MGA, PYG, RWF, VND, VUV, XAF, XAG, XAU, XDR, XOF and XPF.
+Some currencies have no minor unit in everyday use: nobody pays 15,000.50 FCFA. Shopper stores these currencies in whole units, so 15,000 FCFA is stored as `15000`. The `zero_decimal_currencies()` helper returns the list, which is fixed in `shopper/core`: BIF, CLP, DJF, GNF, JPY, KMF, KRW, MGA, PYG, RWF, VND, VUV, XAF, XAG, XAU, XDR, XOF and XPF. The Haitian gourde (HTG) is not in the list: payment providers read it in cents, so Shopper stores 500 HTG as `50000`.
 
-`is_no_division_currency()` tells whether a code is in that list: `is_no_division_currency('XAF')` returns `true` and `is_no_division_currency('EUR')` returns `false`. The comparison is case-sensitive, so pass the code in uppercase, the way Shopper stores it. Every part of Shopper that turns stored amounts into decimals checks this list: `shopper_money_format()`, the admin money field and its validation rules. Your own conversions must check it too, as shown in [Converting Input](#converting-input).
-
-Every other currency is stored in cents, including the currencies with three decimals such as the Kuwaiti dinar: 12.34 KWD is stored as `1234` and displayed as KWD 12.340, and an amount like 12.345 KWD cannot be stored.
+`is_no_division_currency()` tells whether a code is in that list: `is_no_division_currency('XAF')` returns `true` and `is_no_division_currency('EUR')` returns `false`. The comparison is case-sensitive, so pass the code in uppercase, the way Shopper stores it. To convert an amount, use `currency_decimals()`, described in [Three-Decimal Currencies](#three-decimal-currencies): it returns `0` for these currencies and covers the other two cases as well.
 
 ### Data From Shopper 2.x
 
-Before 2.7, Shopper 2.x multiplied every amount by 100 when saving it, zero-decimal currencies included, so 15,000 FCFA reached the database as `1500000`. Version 2.7 stopped multiplying zero-decimal amounts and added a command that divides the old rows by 100. In 3.x, that command is `shopper:upgrade:fix-zero-decimal-currencies`, and `shopper:upgrade` runs it as step 4 of the [upgrade](/3.x/upgrade).
+Before 2.7, Shopper 2.x multiplied every amount by 100 when saving it, zero-decimal currencies included, so 15,000 FCFA reached the database as `1500000`. Version 2.7 stopped multiplying zero-decimal amounts and added a command that divides the old rows by 100. In 3.x, that command is `shopper:upgrade:fix-zero-decimal-currencies`. `shopper:upgrade` does not run it: you run it yourself, only on a store that needs it, as the [upgrade guide](/3.x/upgrade#zero-decimal-amounts) explains. Unlike the 2.x command, it leaves HTG amounts as they are, since 3.x stores HTG in cents.
 
-The command divides by 100, with rounding, the amounts in a zero-decimal currency in these tables: `prices` (`amount`, `compare_amount`, `cost_amount`), `orders` (`price_amount`, `tax_amount`), `order_items` (`unit_price_amount`, `tax_amount`, `discount_amount`), `cart_lines`, `cart_line_tax_lines`, `cart_line_adjustments`, the `carrier_options` of zones in such a currency, and the fixed-amount `discounts` of those zones. Run it with `--dry-run` to see how many rows each table would change:
+The command divides by 100, with rounding, the amounts in a zero-decimal currency in these tables: `prices` (`amount`, `compare_amount`, `cost_amount`), `orders` (`price_amount`, `tax_amount`, `shipping_amount`), `order_items` (`unit_price_amount`, `tax_amount`, `discount_amount`), the `order_tax_lines` of those items, `cart_lines`, `cart_line_tax_lines`, `cart_line_adjustments`, the `carrier_options` of zones in such a currency, and the fixed-amount `discounts` of those zones, or of campaigns in such a currency for discounts without a zone. When the store default currency is a zero-decimal one, it also divides the fixed-amount `discounts` with neither a zone nor a campaign and the `value` of the `product_price` and `compare_at_price` rules in `collection_rules`. The shipping tax lines of orders, which only 3.x writes, keep their amounts. On orders placed under 2.x, `shipping_amount` holds the option price that a 3.0 migration copies, and it ends up divided whichever runs first: the command divides it after the migration, and before it, the migration copies an option price the command already divided. The second run, on a store fixed under 2.x or on a 3.0 RC, leaves it as it is: the option prices it copies were already divided. Run it with `--dry-run` to see how many rows each table would change, which works while the store is online:
 
 ```bash
 php artisan shopper:upgrade:fix-zero-decimal-currencies --dry-run
 ```
 
-Once it has run, the command records the `zero_decimal_fix_applied` setting and refuses to run again unless you pass `--force`.
+The run that changes data requires maintenance mode: until you run `php artisan down`, the command stops with an error, so that no order or price is saved while it divides the rows.
+
+A first run records the `zero_decimal_fix_applied` and `zero_decimal_fix_complement_applied` settings, with the date of the run. The 2.x command and the 3.0 release candidates recorded only `zero_decimal_fix_applied`, and they left the item tax lines, the fixed-amount `discounts` with neither a zone nor a campaign and the price `collection_rules` as they were. On such a store, the command reads the date from that setting and runs once more over those rows only, as the [upgrade guide](/3.x/upgrade#zero-decimal-amounts) explains, then records `zero_decimal_fix_complement_applied` and `zero_decimal_fix_complement_skipped_htg`. The second setting tells `shopper:upgrade:convert-currency-minor-units` that the HTG rows among them still hold cents, so that it leaves them out. Once `zero_decimal_fix_applied` and `zero_decimal_fix_complement_applied` exist, the command refuses to run again, even with `--force`, which only skips the confirmation. When `zero_decimal_fix_applied` holds no date, the command stops with an error: set it to the date of the first run, or delete it if the fix never ran.
 
 <Warning>
-  `shopper:upgrade` calls the command with `--force`, so it divides again on a store where `zero_decimal_fix_applied` is already set. The command also divides every row in a zero-decimal currency, including rows written by 2.7 or later, which already hold whole units. Back up the database before you upgrade a store that sells in one of these currencies, and compare a few prices and orders in that currency before and after the upgrade.
+  A first run divides every row in a zero-decimal currency, including rows written by 2.7 or later, which already hold whole units. Back up the database before you run it, and compare a few prices and orders in that currency before and after.
 </Warning>
+
+## Three-Decimal Currencies
+
+Six currencies divide their unit into 1,000: the Bahraini dinar (BHD), the Jordanian dinar (JOD), the Kuwaiti dinar (KWD), the Libyan dinar (LYD), the Omani rial (OMR) and the Tunisian dinar (TND). Shopper stores them in thousandths, the unit payment providers read, so 12.345 KWD is stored as `12345`. The `three_decimal_currencies()` helper returns that list, which is fixed in `shopper/core`.
+
+`currency_decimals()` returns the number of decimals Shopper stores for a currency: `currency_decimals('KWD')` returns `3`, `currency_decimals('XAF')` returns `0`, and every other currency, such as EUR, returns `2`. Every part of Shopper that turns stored amounts into decimals multiplies or divides by `10 ** currency_decimals($currency)`: `shopper_money_format()`, the admin money field and its validation rules, the CSV import, the dashboard revenue chart and the UPS and FedEx rates. Your own conversions must do the same, as shown in [Converting Input](#converting-input).
+
+Shopper 2.x and the 3.0 release candidates stored the three-decimal currencies in cents, so 12.34 KWD was stored as `1234`, and from 2.7 they stored HTG in whole units. The `shopper:upgrade:convert-currency-minor-units` command converts that data once, as the [upgrade guide](/3.x/upgrade#htg-and-three-decimal-amounts) explains.
 
 ## Converting Input
 
-A storefront form, an import or an integration receives prices as decimals. Convert a decimal to cents before you save it: multiply by 100 and round, unless the currency is a zero-decimal one.
+A storefront form, an import or an integration receives prices as decimals. Convert a decimal to the unit Shopper stores before you save it: multiply by `10 ** currency_decimals($currency)` and round. The factor is 100 for most currencies, 1,000 for a three-decimal currency and 1 for a zero-decimal one.
 
 ```php title="app/Http/Controllers/GiftCardController.php"
 $currency = $request->input('currency_code');
 $price = $request->input('price');
 
-$amount = is_no_division_currency($currency)
-    ? (int) $price
-    : (int) round((float) $price * 100);
+$amount = (int) round((float) $price * 10 ** currency_decimals($currency));
 ```
 
-Round before the cast: `(int) (19.99 * 100)` truncates `1998.9999999999998` to `1998` and loses a cent. To fill a form with a stored amount, divide it by 100 unless the currency is a zero-decimal one.
+Round before the cast: `(int) (19.99 * 100)` truncates `1998.9999999999998` to `1998` and loses a cent. To fill a form with a stored amount, divide it by `10 ** currency_decimals($currency)`.
 
 ### Admin Forms and Tables
 
-Admin pages and slide-overs you add, as described in [Controllers](/3.x/extending/controllers) and [Slide-overs](/3.x/extending/slideover), get the same conversion from `MoneyInput`, the Filament field behind every price field of the admin panel. It shows the stored cents as a decimal, saves the decimal as cents, masks the input with the separators of the current locale and shows the currency code as a suffix. `currency()` sets the currency of the field, which uses the store default currency without it:
+Admin pages and slide-overs you add, as described in [Controllers](/3.x/extending/controllers) and [Slide-overs](/3.x/extending/slideover), get the same conversion from `MoneyInput`, the Filament field behind every price field of the admin panel. It shows the stored amount as a decimal, saves the decimal in the unit Shopper stores, masks the input with the separators of the current locale and the number of decimals of the currency, and shows the currency code as a suffix. `currency()` sets the currency of the field, which uses the store default currency without it:
 
 ```php title="app/Livewire/Shopper/FreeShippingSettings.php"
 use Filament\Schemas\Schema;
@@ -151,7 +159,7 @@ public function form(Schema $schema): Schema
 }
 ```
 
-`amountRules()` accepts up to six digits with up to two decimals, or up to nine digits without decimals for a zero-decimal currency. `money(false)` turns off the conversion and the currency suffix; the discount form uses it with a closure so that the same `value` field takes cents for a fixed amount and a percentage otherwise.
+`amountRules()` accepts up to seven digits with up to two decimals, up to six digits with up to three decimals for a three-decimal currency, or up to nine digits without decimals for a zero-decimal currency. `money(false)` turns off the conversion and the currency suffix; the discount form uses it with a closure so that the same `value` field takes cents for a fixed amount and a percentage otherwise.
 
 In a Filament table, the `currency()` macro of `TextColumn` formats a column of cents with `shopper_money_format()`. Pass the currency of the record, or nothing for the store default currency:
 
@@ -175,7 +183,7 @@ public function table(Table $table): Table
 
 ## Amounts in the Store API
 
-The Store API returns amounts as they are stored: integers in cents, or whole units for a zero-decimal currency, next to the code of their currency. A cart from `GET /store/carts/{cartId}` carries its totals in the cart currency (attributes shortened):
+The Store API returns amounts as they are stored: integers in cents, whole units for a zero-decimal currency or thousandths for a three-decimal one, next to the code of their currency. A cart from `GET /store/carts/{cartId}` carries its totals in the cart currency (attributes shortened):
 
 ```json
 {
@@ -201,7 +209,7 @@ A cart takes the `currency_code` sent when it is created, then the currency of t
 |------|-------------------|--------------------|
 | `carts` | `subtotal`, `discount_total`, `tax_total`, `shipping_total`, `total`, `promotions[].amount` | `currency_code` |
 | `cart-lines` | `unit_price_amount`, `subtotal`, `discount_total`, `tax_total`, `adjustments[].amount`, `tax_lines[].amount` | The cart's |
-| `orders` | `price_amount`, `total`, `tax_amount`, `shipping_amount` | `currency_code` |
+| `orders` | `price_amount`, `total`, `tax_amount`, `shipping_amount`, `shipping_tax_total` | `currency_code` |
 | `order-items` | `unit_price_amount`, `total` | The order's |
 | `order-refunds` | `amount` | `currency` |
 | `products`, `variants` | `prices[].amount`, `prices[].compare_amount`, `calculated_price`, `price_range` (products only) | `currency_code` of each entry |
@@ -214,16 +222,16 @@ The `prices` of a product or a variant list its prices in every enabled currency
 
 ### Formatting in JavaScript
 
-A JavaScript storefront formats amounts with `Intl.NumberFormat`, which follows the same ICU rules as the PHP formatter. The Store API does not say which currencies are zero-decimal ones: `isNoDivisionCurrency()` from `@shopperlabs/shopper-types` holds the same list as `zero_decimal_currencies()`. The SDK re-exports only the types of that package, so add `@shopperlabs/shopper-types` to the storefront to import the function. `GET /store/settings` returns the store `default_currency` and `default_locale`, as shown on the [Settings](/3.x/settings#store-api) page.
+A JavaScript storefront formats amounts with `Intl.NumberFormat`, which follows the same ICU rules as the PHP formatter. The Store API does not say how many decimals a currency stores: `currencyDecimals()` from `@shopperlabs/shopper-types` returns the same number as `currency_decimals()`, and `isNoDivisionCurrency()` holds the same list as `zero_decimal_currencies()`. The SDK re-exports only the types of that package, so add `@shopperlabs/shopper-types` to the storefront to import the functions. `GET /store/settings` returns the store `default_currency` and `default_locale`, as shown on the [Settings](/3.x/settings#store-api) page.
 
 ```ts title="lib/money.ts"
-import { isNoDivisionCurrency } from '@shopperlabs/shopper-types'
+import { currencyDecimals } from '@shopperlabs/shopper-types'
 
 export function formatMoney(amount: number, currency: string, locale: string): string {
-  const value = isNoDivisionCurrency(currency) ? amount : amount / 100
+  const value = amount / 10 ** currencyDecimals(currency)
 
   return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(value)
 }
 ```
 
-`formatMoney(5888, 'EUR', 'fr')` returns `58,88 €`, and `formatMoney(15000, 'XAF', 'fr')` returns `15 000 FCFA`.
+`formatMoney(5888, 'EUR', 'fr')` returns `58,88 €`, `formatMoney(15000, 'XAF', 'fr')` returns `15 000 FCFA`, and `formatMoney(12345, 'KWD', 'fr')` returns `12,345 KWD`.

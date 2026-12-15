@@ -734,13 +734,13 @@ curl -X POST http://localhost:8000/store/carts/01JZ9A1B2C3D4E5F6G7H8J9K0M/transf
 
 ### What the Transfer Does
 
-The result depends on the guest cart and on the open carts the customer already has:
+The result depends on the guest cart and on the open carts the customer already has on the same [sales channel](/3.x/channels#what-the-channel-changes) as the guest cart. Open carts of other channels are left aside:
 
 | Situation | Result | Cart ID to keep |
 |-----------|--------|-----------------|
 | The cart already belongs to this customer | Nothing changes, so a retry with the returned ID is safe. | The same ID |
-| The customer has no open cart | The guest cart becomes a cart of the customer. | The guest cart ID |
-| The customer has an open cart | The guest lines move into the customer's latest open cart, and the guest cart is deleted. | The customer cart ID |
+| The customer has no open cart on this channel | The guest cart becomes a cart of the customer. | The guest cart ID |
+| The customer has an open cart on this channel | The guest lines move into the customer's latest open cart on this channel, and the guest cart is deleted. | The customer cart ID |
 | The guest cart or the customer cart has a payment session open | No merge: the guest cart becomes a cart of the customer, next to the other one. | The guest cart ID |
 
 When the carts merge, a product present in both carts becomes one line whose quantity is the sum of both, and the other guest lines move as they are. Promotion codes of the guest cart are added to the customer cart. The shipping option of the customer cart is cleared, because the parcel changed, and the customer picks one again at checkout. The email and addresses of the guest cart are not carried over: the customer cart keeps its own.

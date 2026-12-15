@@ -23,10 +23,11 @@ meta.currency // 'EUR'
 meta.last_page // 4
 ```
 
-`meta.currency` is the currency every price of the page is expressed in. A product card reads `calculated_price` for a standard product and `price_range.min` for a variant product, both [in cents](/3.x/money). This function returns the price to show on a product card, formatted in the currency of the page:
+`meta.currency` is the currency every price of the page is expressed in. A product card reads `calculated_price` for a standard product and `price_range.min` for a variant product, both [in cents](/3.x/money), in whole units for a zero-decimal currency such as XAF, or in thousandths for a three-decimal currency such as KWD. `currencyDecimals()` from `@shopperlabs/shopper-types` gives that number of decimals; add the package to the storefront to import it, as described in [Formatting in JavaScript](/3.x/money#formatting-in-javascript). This function returns the price to show on a product card, formatted in the currency of the page:
 
 ```ts
 import type { Product } from '@shopperlabs/shopper-sdk'
+import { currencyDecimals } from '@shopperlabs/shopper-types'
 
 function cardPrice(product: Product, currency: string): string {
   const amount = product.calculated_price?.amount ?? product.price_range?.min
@@ -35,7 +36,7 @@ function cardPrice(product: Product, currency: string): string {
     return ''
   }
 
-  return new Intl.NumberFormat('en', { style: 'currency', currency }).format(amount / 100)
+  return new Intl.NumberFormat('en', { style: 'currency', currency }).format(amount / 10 ** currencyDecimals(currency))
 }
 ```
 

@@ -89,7 +89,7 @@ Currency::query()
 The installer enables every currency. A store that sells in a few of them can disable the others, which also shortens the list a storefront gets from `GET /store/currencies`.
 
 <Warning>
-Nothing prevents disabling a currency the store still uses. When the default currency is disabled, `shopper_currency()` returns `USD` once its one-hour cache expires. When the currency of a zone is disabled, the zone has no currency: the Store API returns prices in the store default currency for that zone, and creating a cart in that zone without a `currency_code` fails. Remove a currency from the store currencies and from its zones before you disable it.
+The admin refuses to disable the default currency or the currency of a zone: their status toggle is locked and they cannot be selected for the bulk actions. The other store currencies can still be disabled there, and your own code is not checked. When the default currency is disabled, `shopper_currency()` returns `USD` once its one-hour cache expires. When the currency of a zone is disabled, the zone has no currency: the Store API returns prices in the store default currency for that zone, and creating a cart in that zone without a `currency_code` fails. Remove a currency from the store currencies and from its zones before you disable it.
 </Warning>
 
 ## Store Currencies [#how-setup-store-currencies]
@@ -116,6 +116,10 @@ $defaultCode = shopper_currency();
 ## Zero-Decimal Currencies
 
 Some currencies have no subunit, such as the Japanese yen (`JPY`) and the Central African CFA franc (`XAF`): Shopper stores their amounts in whole units instead of cents. The list of these currencies, the helpers that detect them and the upgrade command for data from Shopper 2.x are on the [Money](/3.x/money#zero-decimal-currencies) page.
+
+## Three-Decimal Currencies
+
+Six currencies divide their unit into 1,000, such as the Kuwaiti dinar (`KWD`) and the Tunisian dinar (`TND`): Shopper stores their amounts in thousandths, so 12.345 KWD is stored as `12345`. The list and the `currency_decimals()` helper are on the [Money](/3.x/money#three-decimal-currencies) page. A store that sold in one of them, or in the Haitian gourde (`HTG`), before 3.0 converts its data as described in [HTG and Three-Decimal Amounts](/3.x/upgrade#htg-and-three-decimal-amounts).
 
 ## Selling in Several Currencies
 

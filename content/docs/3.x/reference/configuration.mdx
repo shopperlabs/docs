@@ -53,7 +53,7 @@ Each Composer package merges its files under the key below, so a file you do not
 | Key | Default | Env | Description |
 |-----|---------|-----|-------------|
 | `shopper.admin.prefix` | `cpanel` | `SHOPPER_PREFIX` | URL prefix of the admin panel, see [Admin Panel](/3.x/configuration#admin-panel) |
-| `shopper.admin.domain` | `null` | `SHOPPER_DOMAIN` | Domain the admin routes answer on. `null` serves them on every domain |
+| `shopper.admin.domain` | `null` | `SHOPPER_DOMAIN` | Domain the admin routes answer on. `null` serves them on every domain. Also replaces the host of `APP_URL` in the password reset and invitation links and the buttons of database notifications, which keep the scheme and port of `APP_URL`, see [Admin Panel](/3.x/configuration#admin-panel) |
 | `shopper.admin.pages.namespace` | `App\Livewire\Shopper` | | Namespace of the classes `make:shopper-page` creates, see [Custom Pages](/3.x/configuration#custom-pages) |
 | `shopper.admin.pages.view_path` | `resource_path('views/livewire/shopper')` | | Folder of the Blade views `make:shopper-page` creates |
 | `shopper.admin.roles.admin` | `administrator` | | Role with access to every screen, given by `shopper:user`, see [Roles](/3.x/acl#roles) |
@@ -76,7 +76,7 @@ Each Composer package merges its files under the key below, so a file you do not
 
 | Key | Default | Env | Description |
 |-----|---------|-----|-------------|
-| `shopper.auth.guard` | `web` | | Authentication guard of the admin panel, see [Authentication](/3.x/configuration#authentication) |
+| `shopper.auth.guard` | `web` | | Authentication guard of the admin panel. When a storefront signs in on the same guard, its sign-in does not open the panel for a user with two-factor authentication, see [Authentication](/3.x/configuration#authentication) |
 | `shopper.auth.2fa_enabled` | `false` | `SHOPPER_ENABLED_TWO_FACTOR` | Lets staff turn on two-factor authentication from their account page, see [Two-Factor Configuration](/3.x/two-factor#configuration) |
 | `shopper.auth.passkeys_enabled` | `false` | `SHOPPER_ENABLED_PASSKEYS` | Adds passkey sign-in to the login page and passkey management to the account page, see [Passkeys](/3.x/two-factor#passkeys) |
 | `shopper.auth.password_reset` | `true` | | `false` removes the forgot password link and the password reset routes |
@@ -142,7 +142,7 @@ Each Composer package merges its files under the key below, so a file you do not
 
 | Key | Default | Env | Description |
 |-----|---------|-----|-------------|
-| `shopper.routes.middleware` | `[]` | | Middleware added to every authenticated admin route, see [Middleware](/3.x/configuration#middleware) |
+| `shopper.routes.middleware` | `[]` | | Middleware added to every authenticated admin route. They also run again on the Livewire update requests of the admin pages, and on those of any other route that uses them, see [Middleware](/3.x/configuration#middleware) |
 | `shopper.routes.custom_file` | `null` | | Path of a route file loaded inside the authenticated admin group, with the `shopper.` name prefix, see [Custom Routes](/3.x/configuration#custom-routes) |
 
 ## shopper.settings [#shopper-settings]
@@ -295,7 +295,7 @@ The twelve files in `config/components` of `shopper/framework` list the Livewire
 | Key | Default | Env | Description |
 |-----|---------|-----|-------------|
 | `shopper.api.pagination.per_page` | `15` | `SHOPPER_API_PER_PAGE` | Items per page when a request sends no `page[size]`, see [Pagination](/3.x/store-api/json-api#pagination) |
-| `shopper.api.pagination.max_per_page` | `100` | | Largest `page[size]` accepted |
+| `shopper.api.pagination.max_per_page` | `100` | | Largest `page[size]` accepted, and the most products an `include=products` or `include=relatedProducts` returns per resource ([Includes](/3.x/store-api/json-api#includes)) |
 | `shopper.api.pagination.max_page` | `100` | | Deepest `page[number]` accepted, see [Page Numbers](/3.x/store-api/json-api#page-numbers) |
 | `shopper.api.token_expiration` | `43200` | `SHOPPER_API_TOKEN_EXPIRATION` | Lifetime of a customer token in minutes (30 days). `null` or `0` never expires, see [Token Expiration](/3.x/store-api/authentication#token-expiration) |
 | `shopper.api.reviews.latest_limit` | `20` | | Number of reviews `GET /store/reviews` returns, see [Latest Reviews](/3.x/store-api/catalog#latest-reviews) |
@@ -320,7 +320,7 @@ The twelve files in `config/components` of `shopper/framework` list the Livewire
 | `shopper.http.zone.cache_ttl` | `60` | | Seconds a resolved zone stays cached. `0` turns the cache off, see [Resolving a Zone](/3.x/zones#resolving-a-zone) |
 | `shopper.http.channel.resolver` | `Shopper\Http\Channel\DefaultChannelResolver` | | Class that resolves the sales channel of a request, see [Custom Resolver](/3.x/channels#custom-resolver) |
 | `shopper.http.channel.header` | `X-Shopper-Channel` | | Request header that carries the channel slug, see [Sales Channel](/3.x/store-api#sales-channel) |
-| `shopper.http.channel.default_slug` | `null` | `SHOPPER_API_DEFAULT_CHANNEL` | Channel slug used when a request sends none |
+| `shopper.http.channel.default_slug` | `null` | `SHOPPER_API_DEFAULT_CHANNEL` | Channel slug used when a request sends none. When `null`, the default channel |
 | `shopper.http.channel.cache_ttl` | `60` | | Seconds a resolved channel stays cached. `0` turns the cache off, see [The Store API](/3.x/channels#the-store-api) |
 | `shopper.http.middleware.store` | `[]` | | Middleware appended to the public route group, see [Route Groups](/3.x/store-api#route-groups) |
 | `shopper.http.middleware.authenticated` | `[]` | | Middleware appended to the authenticated route group |

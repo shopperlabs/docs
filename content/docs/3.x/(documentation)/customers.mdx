@@ -503,24 +503,34 @@ $matches = User::search('cooper')
     ->get();
 ```
 
-The admin customer page counts an order as paid when its status is `Processing` or `Completed` and its payment status is `Paid`, and sums the `price_amount` of those orders in the default currency of the store, returned by `shopper_currency()`. The same lifetime value in your code, in [cents](/3.x/money):
+The admin customer page counts an order as paid when its status is `Processing` or `Completed` and its payment status is `Paid` or `Partially refunded` (`PaymentStatus::paidOrPartiallyRefunded()`). It sums the `price_amount` of those orders in the default currency of the store, returned by `shopper_currency()`, and subtracts their successful `refund` transactions. The same lifetime value in your code, in [cents](/3.x/money):
 
 ```php
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Shopper\Core\Enum\OrderStatus;
 use Shopper\Core\Enum\PaymentStatus;
+use Shopper\Payment\Enum\TransactionType;
+use Shopper\Payment\Models\PaymentTransaction;
 
 $paidOrders = fn (Builder $query) => $query
     ->whereIn('status', [OrderStatus::Processing, OrderStatus::Completed])
-    ->where('payment_status', PaymentStatus::Paid)
+    ->whereIn('payment_status', PaymentStatus::paidOrPartiallyRefunded())
     ->where('currency_code', shopper_currency());
 
 $customer = User::query()
     ->customers()
     ->withCount(['orders as paid_orders_count' => $paidOrders])
-    ->withSum(['orders as lifetime_value' => $paidOrders], 'price_amount')
+    ->withSum(['orders as paid_orders_total' => $paidOrders], 'price_amount')
     ->findOrFail($customerId);
+
+$refunded = PaymentTransaction::query()
+    ->ofType(TransactionType::Refund)
+    ->successful()
+    ->whereIn('order_id', $paidOrders($customer->orders()->getQuery())->select('id'))
+    ->sum('amount');
+
+$lifetimeValue = (int) $customer->paid_orders_total - (int) $refunded;
 ```
 
 ### Managing Addresses
@@ -686,7 +696,7 @@ The admin panel checks four permissions of the `customers` resource:
 
 ## In the Admin
 
-Merchants manage customers under Customers. The list shows each customer's name, email, the country of their first address, the number of paid orders and the registration date, filters by email verification and registration date, and sits under four figures: total customers, customers registered in the last 30 days, customers with a paid order, and the average lifetime value in the store currency. The create form takes the name, email, phone, gender and a shipping address, with the marketing consent. It has no password field: the account gets a random password, and the merchant can email the customer a link to choose their own, as [Mail Notifications](/3.x/notifications#mail-notifications) explains. The customer page shows the profile, the shipping and billing addresses, the orders and the paid order totals, and holds the Anonymize action. Merchants cannot edit a customer's profile or addresses. The [User Guide](/3.x/user-guide) walks through these screens.
+Merchants manage customers under Customers. The list shows each customer's name, email, the country of their first address, the number of paid orders and the registration date, filters by email verification and registration date, and sits under four figures: total customers, customers registered in the last 30 days, customers with a paid order, and the average lifetime value in the store currency, net of refunds. The create form takes the name, email, phone, gender and a shipping address, with the marketing consent. It has no password field: the account gets a random password, and the merchant can email the customer a link to choose their own, as [Mail Notifications](/3.x/notifications#mail-notifications) explains. The customer page shows the profile, the shipping and billing addresses, the orders and the paid order totals net of refunds, and holds the Anonymize action. Merchants cannot edit a customer's profile or addresses. The [User Guide](/3.x/user-guide) walks through these screens.
 
 ## From a Storefront
 

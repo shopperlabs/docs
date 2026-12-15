@@ -22,7 +22,7 @@ Open **Sales > Promotions** in the sidebar. The page lists your discounts, with 
 
 <Screenshot src="/images/v3/discounts.png" alt="The Promotions page listing discounts with their status, usage and campaign." />
 
-The list shows the **Code** (**N/A** for an automatic discount), the **Method**, the **Type**, the **Amount**, what the discount **Applies To**, the **Customer eligibility**, the **Status**, the active **Date**, the **Usage limits**, the **Redemptions** (how many times the discount was used), the **Zone**, and the **Campaign**. Hide the columns you don't need from the column selector. The filters narrow the list by **Active** (the **Visibility** of the discount, not its **Status**), method, campaign, what the discount applies to, customer eligibility, zone, or start date.
+The list shows the **Code** (**N/A** for an automatic discount), the **Method**, the **Type**, the **Amount**, what the discount **Applies To**, the **Customer eligibility**, the **Status**, the active **Date**, the **Usage limits**, the **Redemptions** (how many orders still use the discount: a cancelled, archived or fully refunded order no longer counts), the **Zone**, and the **Campaign**. Hide the columns you don't need from the column selector. The filters narrow the list by **Enabled** (the **Visibility** of the discount), by **Status** (see [Discount Status](#discount-status)), method, campaign, what the discount applies to, customer eligibility, zone, or start date.
 
 Each row has three actions: **Edit**, **Duplicate**, and **Delete**. Select several discounts to delete them together.
 
@@ -80,7 +80,7 @@ There is no free shipping discount type. To offer free delivery, add a delivery 
 | **Percentage** or **Fixed amount** | The discount value: from 1 to 100 for a percentage, at least 0.01 for a fixed amount. A fixed amount is stored in cents |
 | **Method** | **Discount code**: customers enter a code at checkout to redeem the discount. **Automatic**: the discount applies by itself when the cart matches its conditions, without a code |
 | **Code** | For the **Discount code** method only. The code customers enter at checkout (e.g., SUMMER20). Must be unique. Click **Generate** to create a random 10-character code |
-| **Zone** | Optional. Limits the discount to one zone. A fixed amount is then in the zone's currency |
+| **Zone** | Optional. Limits the discount to one zone. A fixed amount and a minimum purchase amount are then in the zone's currency. Without a zone, they are in the currency of the discount's campaign, or in your store currency when it has no campaign. A zone and a campaign must use the same currency: otherwise Shopper refuses to save and shows "The zone uses EUR and the campaign uses USD. Choose a zone and a campaign with the same currency." under **Zone** on the edit page, or under **Campaign** in the **New discount** panel |
 | **Visibility** | Turn on to make the discount usable. A discount with **Visibility** off is ignored and shows as **Disabled** |
 | **Metadata** | On the edit page, under **Advanced**. Extra key and value pairs your developer can use |
 
@@ -129,6 +129,8 @@ Control how the discount can be used:
 
 When the total limit is reached, the discount shows as **Limit reached** and stops applying.
 
+A use counts only while its order stands. When you cancel or archive an order, or refund its full payment, the discounts of that order get their use back a few moments later, through the queue worker your developer runs on the server: the **Redemptions** and **Usage** figures go down, a discount at its limit can apply again, and a customer limited to one use can use the code on a new order. A partial refund keeps the use. If the payment provider declines a full refund after it went through, the use counts again, even when the discount reached its limit in the meantime.
+
 ## Combining Discounts
 
 A cart can hold several discounts at once, up to 5. The **Combinations** section, collapsed by default, decides which of them add up:
@@ -162,9 +164,9 @@ Click **Edit** on a discount to open its page, titled with its code (or **Automa
 The right side holds two panels:
 
 - **Rule digest** sums up the discount in one place: type, code, zone, what it applies to, who can use it, minimum, usage, active dates, and visibility
-- **Performance** shows how the discount did: **Usage**, **Orders**, **Gross revenue**, **Discount cost**, and **AOV with code** (the average order value of the orders that used it). It counts paid orders that are processing or completed, and can take up to a minute to show a new order
+- **Performance** shows how the discount did: **Usage** (the uses that cancelled, archived or fully refunded orders gave back are not counted), **Orders**, **Gross revenue**, **Discount cost**, and **AOV with code** (the average order value of the orders that used it). It counts orders that are processing or completed with a payment **Paid** or **Partially refunded**. **Gross revenue** adds up their full totals: refunds are not subtracted. It can take up to a minute to show a new order
 
-Once customers have used a discount, some of its terms stop changing so past orders stay consistent:
+Once customers have used a discount, some of its terms stop changing so past orders stay consistent. They stay locked after those orders are cancelled or refunded:
 
 - The **Zone** of a fixed-amount discount and the **Campaign** are locked, and their helper text says why
 - The code, the type, and the value can no longer change. To offer different terms, duplicate the discount, change the copy, and turn off **Visibility** on the original

@@ -85,6 +85,25 @@ A dot path includes a relationship of an included resource, such as `lines.purch
 
 Included catalog resources only hold what a visitor may see: a disabled brand, a hidden category or an unpublished collection stays out of `included`, and so do unpublished products.
 
+A category, a brand, a collection or a tag can hold thousands of products, so `include=products` on these resources, and `include=relatedProducts` on a product, return at most `max_per_page` products for each resource, ordered by product ID. `max_per_page` is the key of `pagination` in `config/shopper/api.php`, 100 by default. When products were left out, the relationship carries a `meta` object next to `data`, and `included` holds only the listed products. With `max_per_page` set to `2`, a category with three published products answers:
+
+```json
+"relationships": {
+    "products": {
+        "data": [
+            { "type": "products", "id": "12" },
+            { "type": "products", "id": "15" }
+        ],
+        "meta": {
+            "truncated": true,
+            "limit": 2
+        }
+    }
+}
+```
+
+A relationship that lists every product has no `meta` key. To show all the products of a category, a brand, a collection or a tag, read [`/store/products`](/3.x/store-api/catalog#listing-products) with `filter[category]`, `filter[brand]`, `filter[collection]` or `filter[tag]` and the [`page`](#pagination) parameters.
+
 A few includes add values instead of related resources:
 
 | Resource | Include | Adds |
@@ -302,7 +321,7 @@ Treat the cursor as an opaque string. From the second page on, `links.next` and 
 
 ## Prices and Money
 
-Every amount is an integer in cents, or in whole units for a [zero-decimal currency](/3.x/money#zero-decimal-currencies), next to the code of its currency. A product priced at €19.90 carries `1990`. Divide by 100, or use the currency's own number of decimals, before you display an amount. The [Money](/3.x/money#amounts-in-the-store-api) page lists the amount attributes of each resource and shows how to format them in JavaScript.
+Every amount is an integer in cents, in whole units for a [zero-decimal currency](/3.x/money#zero-decimal-currencies), or in thousandths for a [three-decimal currency](/3.x/money#three-decimal-currencies), next to the code of its currency. A product priced at €19.90 carries `1990`, and one priced at 12.345 KWD carries `12345`. Divide by `10 ** currencyDecimals(currency)`, with `currencyDecimals()` from `@shopperlabs/shopper-types`, before you display an amount. The [Money](/3.x/money#amounts-in-the-store-api) page lists the amount attributes of each resource and shows how to format them in JavaScript.
 
 The `prices` of a product or a variant list one entry per enabled currency, with the `amount`, the `compare_amount` (the crossed-out price, or `null`) and the `currency_code`. `calculated_price` and `price_range` use one currency, picked in this order: the `filter[currency]` parameter, then the currency of the zone sent in `X-Shopper-Zone`, then the default currency of the shop. `meta.currency` on the product endpoints gives the code that was picked. A `filter[currency]` that names an unknown or disabled currency answers `422` with the `currency_unknown` code. An enabled currency that the products have no price in still resolves: `calculated_price` and `price_range` are then `null`. The [Pricing](/3.x/pricing#from-a-storefront) page explains how `calculated_price` is resolved.
 
@@ -328,7 +347,7 @@ A client may only filter, sort and include what the shop allows. Each resource c
 | `ZoneResource` | `/zones`, `/zones/{code}` | `name`, `code` | `name` | `currency`, `countries` |
 | `CurrencyResource` | `/currencies`, `/currencies/{code}` | `name`, `code` | `name`, `code` | None |
 | `CartResource` | The cart endpoints that answer with the cart | None | None | `lines`, `lines.purchasable`, `lines.purchasable.product`, `addresses`, `paymentMethod` |
-| `OrderResource` | `/customers/me/orders`, `/customers/me/orders/{orderId}` | `status` | `created_at` | `items`, `shippingAddress`, `billingAddress`, `paymentMethod`, `shippings`, `shippings.events`, `refund` |
+| `OrderResource` | `/customers/me/orders`, `/customers/me/orders/{orderId}` | `status` | `created_at` | `items`, `shippingAddress`, `billingAddress`, `paymentMethod`, `shippings`, `shippings.events`, `refunds` |
 | `ReviewResource` | `/products/{slug}/reviews` | `rating` | `created_at`, `rating` | None |
 | `LegalResource` | `/legals`, `/legals/{slug}` | `title` | `title`, `updated_at` | None |
 
@@ -435,6 +454,17 @@ public function boot(): void
 Every endpoint then serializes products with your class, in `data`, in listings and in `included`, and reads the allowlists and the relations to load from it. `replace()` also takes an array that maps several stock classes to their replacements. A replacement must extend the class it replaces, or `replace()` throws an `InvalidArgumentException`. The `type` of a resource cannot change. One class can both change the allowlists and add attributes: a resource takes one replacement only, and the last `replace()` call wins.
 
 A new include also needs its relationship declared in `toRelationships()` of the resource. Laravel's JSON:API resource leaves out the relationships a resource does not declare, so an include that is in `includes()` but missing from `toRelationships()` answers `200` without the relation. Override `toRelationships()` in the replacement and add your relation to the array the parent method returns.
+
+The static `relationshipLimits()` method caps the to-many relationships of a resource. It maps a relationship name to the most identifiers the relationship lists, and a relationship that holds more lists that many, with the `meta` object described in [Includes](#includes). The stock category, brand, collection and tag resources cap `products` this way, and `ProductResource` caps `relatedProducts`. This replacement also caps the variants of a product at 50, and keeps the cap of the parent class:
+
+```php title="app/Http/Resources/StoreProductResource.php"
+public static function relationshipLimits(): array
+{
+    return [...parent::relationshipLimits(), 'variants' => 50];
+}
+```
+
+The method trims the response only, the identifiers of the relationship and `included`: the query still loads every row of the relation, so this example reads every variant of each product and sends 50. The `products` and `relatedProducts` includes of Shopper also limit the query, for each parent record, in the constraint of their include class. To limit the query of your relation too, call `limit()` on the relation in the constraint of its include.
 
 ### Loading Relations
 

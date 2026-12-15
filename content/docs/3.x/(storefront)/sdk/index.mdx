@@ -69,7 +69,7 @@ The constructor takes one object. Only `baseUrl` is required:
 </Field>
 
 <Field name="channel" type="string">
-  The slug of a sales channel, sent as `X-Shopper-Channel` on every request. The catalog then returns only the products of that channel; without it, the API uses its default channel, or no channel filter. See [Sales Channel](/3.x/store-api#sales-channel).
+  The slug of a sales channel, sent as `X-Shopper-Channel` on every request. The catalog then returns only the products of that channel; without it, the API falls back on its default channel. See [Sales Channel](/3.x/store-api#sales-channel).
 </Field>
 
 <Field name="headers" type="Record<string, string>">
@@ -105,7 +105,7 @@ A visitor who picks another country changes the zone of the catalog and of the c
 
 ### Language and Sales Channel
 
-A language switcher changes the language of every later call with `setLocale()`, and `setChannel()` does the same for the sales channel. `null` goes back to the default of the shop. Here, the client switches to French and to the `mobile-app` channel, then goes back to the default channel:
+A language switcher changes the language of every later call with `setLocale()`, and `setChannel()` does the same for the sales channel. `null` goes back to the default channel of the API. Here, the client switches to French and to the `mobile-app` channel, then goes back to the default channel:
 
 ```ts
 sdk.setLocale('fr')

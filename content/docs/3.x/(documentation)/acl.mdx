@@ -393,18 +393,14 @@ Shopper 2.x named permissions with an action prefix, such as `browse_products` o
 php artisan shopper:upgrade:permissions --dry-run
 ```
 
-The command maps each 2.x action prefix to a 3.x suffix (`add_` becomes `.create`, the others keep their name), renames `product_variants` to `products.variants`, renames `access_dashboard`, `access_setting` and `view_users` to `system.dashboard`, `system.settings` and `system.users`, and moves each permission to its 3.x group. A permission whose 3.x name already exists is skipped. The command records that it ran and does nothing on the next run unless you pass `--force`.
+The command maps each 2.x action prefix to a 3.x suffix (`add_` becomes `.create`, the others keep their name), renames `product_variants` to `products.variants`, renames `access_dashboard`, `access_setting` and `view_users` to `system.dashboard`, `system.settings` and `system.users`, and moves each permission to its 3.x group. A permission whose 3.x name already exists is skipped. The command then creates the `campaigns.*` permissions that are missing, in the `sales` group, and gives each one to the roles that hold the matching `discounts.*` permission, under its guard: a role with `discounts.edit` gets `campaigns.edit`. When the matching discount permission does not exist, the campaign permission is created with the default guard and no role. The command records that it ran: the next run skips the rename unless you pass `--force`, and still creates any `campaigns.*` permission that is missing.
 
-The roles keep their permissions, since only the names change. The command writes to the table directly, so Spatie keeps the 2.x names in its cache: clear it once the rename is done.
-
-```bash
-php artisan permission:cache-reset
-```
+The roles keep their permissions, since only the names change. The command clears Spatie's permission cache once the rename is done, so the new names apply at once.
 
 Rename the permission checks in your own code as well: the [upgrade guide](/3.x/upgrade) lists the changes, and the `shopper-upgrade-permissions` [upgrade skill](/3.x/ai-tools#upgrade-skills) applies them.
 
 <Note>
-The `campaigns` resource is new in 3.x, and the rename does not create its permissions. Generate them with `Permission::generate('campaigns', 'sales')` and give them to the administrator role, as shown in [Generating Permissions](#generating-permissions), or nobody can open the Campaigns section.
+The `campaigns` resource is new in 3.x. The command creates its permissions, so the roles that managed discounts in 2.x can open the Campaigns section after the upgrade. Give them to another role with `givePermissionTo()`, as shown in [Generating Permissions](#generating-permissions).
 </Note>
 
 ## Admin User Creation
@@ -415,7 +411,7 @@ The `shopper:user` command creates a user with the administrator role:
 php artisan shopper:user
 ```
 
-It asks for an email address, a first name, a last name and a password of at least 6 characters, and marks the email as verified. It stops with an error when the administrator role does not exist yet: run `php artisan db:seed --class="Shopper\Database\Seeders\AuthTableSeeder"` first.
+It asks for an email address, a first name, a last name and a password of at least 6 characters, and marks the email as verified. The `--email`, `--first-name`, `--last-name` and `--password` options give these values without the questions, for a script or a CI job, as shown in [Create an Admin User](/3.x/installation#create-an-admin-user). It stops with an error when the administrator role does not exist yet: run `php artisan db:seed --class="Shopper\Database\Seeders\AuthTableSeeder"` first.
 
 To make an existing user an administrator in code, assign the role:
 

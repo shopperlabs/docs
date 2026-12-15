@@ -78,7 +78,7 @@ To add a rate:
 | **Code** | No | Machine-readable identifier (e.g., "FR_VAT_STANDARD") |
 | **Rate** | Yes | The percentage (e.g., 20 for 20%, 5.5 for 5.5%), with up to 4 decimals |
 | **Default** | No | If ON, this rate applies to the products and the shipping that don't match a specific override. Keep a single default rate per zone |
-| **Combinable** | No | Shown as "Allow this rate to stack with parent zone rates." The built-in tax calculation applies one rate per product, so this setting has no effect unless your developer has connected a tax provider that uses it |
+| **Combinable** | No | Shown as "Allow this rate to stack with parent zone rates." On a rate of a province zone, Shopper also charges the rate of the country-wide zone, as [Combinable Rates](#combinable-rates) explains. It has no effect on a rate of a country-wide zone |
 | **Metadata** | No | Optional key-value data for custom use |
 
 The **Tax Rates** table lists each rate with its **Name**, **Code**, **Rate**, **Default**, **Targets** (the number of override targets), and **Combinable** columns. A zone without rates shows **No rates configured**. Use the pencil icon to edit a rate and the trash icon to delete it. The default rate opens in the rate panel; a rate whose **Default** toggle is off opens in the override panel, where you can add targets to it.
@@ -95,7 +95,18 @@ Some countries have different tax rates for different types of products. For exa
 
 Create each rate in the same zone. Create the standard rate with **Add Rate** and turn on **Default**: it applies to all products. Create each other rate as a **rate override** and pick the products, product types, categories, or shipping it applies to. A rate that is neither the default nor linked to targets is never applied.
 
-Each product gets one rate. Shopper uses the first override whose targets match the product, and the default rate when none matches. Shipping gets one rate the same way: the first override that targets **Shipping**, or the default rate.
+Each product gets one rate of the zone. Shopper uses the first override whose targets match the product, and the default rate when none matches. Shipping gets one rate the same way: the first override that targets **Shipping**, or the default rate. A [combinable](#combinable-rates) rate of a province zone adds the rate of the country-wide zone on top.
+
+### Combinable Rates
+
+Some countries charge a province or state tax on top of the national tax. A product shipped to British Columbia pays the 5% GST of Canada and the 7% PST of the province. To charge both:
+
+1. Create a tax zone for Canada with no **Province / State code**, and add a 5% **Default** rate named "GST"
+2. Create a tax zone for Canada with "CA-BC" as the **Province / State code**, and add a 7% **Default** rate named "PST" with **Combinable** turned on
+
+A $100.00 product shipped to British Columbia then pays $7.00 of PST and $5.00 of GST, $112.00 in total, and each tax is saved on the order under its own name. Shipping is taxed the same way. The **Incl. tax** setting of the province zone applies to both taxes: with it on, a $112.00 price contains the same $7.00 of PST and $5.00 of GST.
+
+Shopper adds the rate the country-wide zone gives the same product or shipping: the override that matches it, or the default rate. When the country has no country-wide zone, or that zone has no rate for it, the province rate applies alone. Leave **Combinable** off on a province rate that already includes the national tax, such as the 13% HST of Ontario: it then replaces the country rate. **Combinable** has no effect on a rate of a country-wide zone.
 
 ## Rate Overrides
 
@@ -136,7 +147,7 @@ To charge another rate on shipping, or no tax at all, create an override that ta
 
 <Screenshot src="/images/v3/tax-rate-override-shipping.png" alt="The Override rate for France panel with a 0% rate and the Shipping target." />
 
-The tax on shipping is part of the tax of the order: the **Tax** line of the order summary includes it.
+The tax on shipping is part of the tax of the order: the **Tax** line of the [order summary](/3.x/user-guide/sales/orders#main-content) includes it, and the **Shipping Tax** line below it shows that part alone.
 
 ## Best Practices
 

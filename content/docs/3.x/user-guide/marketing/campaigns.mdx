@@ -28,7 +28,7 @@ Open **Sales > Campaigns** in the sidebar. The page lists your campaigns, newest
 | **Promotions** | How many discounts belong to the campaign |
 | **Date** | The start and end dates. Hide the column from the column selector if you don't need it |
 
-The search box finds a campaign by its name. The filters narrow the list by **Active** (the **Visibility** of the campaign) or by **Budget type**.
+The search box finds a campaign by its name. The filters narrow the list by **Enabled** (the **Visibility** of the campaign), by **Status** (see [Campaign Status](#campaign-status)), or by **Budget type**.
 
 Each row has two actions: **Edit** and **Delete**. Select several campaigns to delete them together.
 
@@ -42,7 +42,7 @@ Each row has two actions: **Edit** and **Delete**. Select several campaigns to d
 | **Expired** | The end date has passed |
 | **Disabled** | **Visibility** is turned off |
 
-When several apply, **Disabled** comes first, then **Expired**, then **Budget exhausted**.
+When several apply, **Disabled** comes first, then **Expired**, then **Budget exhausted**, then **Scheduled**.
 
 <Note>
 Only an **Active** campaign applies its discounts. While a campaign is **Disabled**, **Scheduled**, **Expired** or **Budget exhausted**, its codes and automatic discounts take nothing off the cart, even when each discount is active and within its own dates. To pause every discount of a campaign at once, turn off its **Visibility**.
@@ -109,13 +109,14 @@ Each time a customer places an order with a discount of the campaign, the order 
 
 - A discount that would push the campaign over its spend cap is not applied to the cart at all. It is never applied in part
 - Once the budget is reached, the campaign's codes stop working, and customers see "This promotion is no longer available."
-- When you cancel an order, or refund it in full, its share goes back to the budget. A partial refund keeps the share
+- When you cancel or archive an order, or refund it in full, its share goes back to the budget. A partial refund keeps the share
+- When the payment provider declines a full refund after it went through, the order takes its share of the budget again, even when the campaign reached its budget in the meantime
 
 ## Attaching Discounts
 
-A discount joins a campaign from its own form, in [Promotions](/3.x/user-guide/marketing/discounts#campaigns): pick the campaign in the **Campaign** step when you create the discount, or in the **Campaign** section of its edit page. A discount belongs to one campaign at most. Once a customer has used the discount, its campaign can no longer change.
+A discount joins a campaign from its own form, in [Promotions](/3.x/user-guide/marketing/discounts#campaigns): pick the campaign in the **Campaign** step when you create the discount, or in the **Campaign** section of its edit page. A discount belongs to one campaign at most. Once a customer has used the discount, its campaign can no longer change, even after that order is cancelled or refunded.
 
-Choose a campaign in the same currency as the discount's carts: a cart in another currency does not get the discount.
+Choose a campaign in the same currency as the discount's carts: a cart in another currency does not get the discount. When the discount has a **Zone**, the campaign must use the zone's currency, or Shopper refuses to save the discount (see the **Zone** field in [Discount Configuration](/3.x/user-guide/marketing/discounts#discount-configuration)). A fixed amount or a minimum purchase amount of a discount without a zone is in the campaign's currency.
 
 ## Editing a Campaign
 

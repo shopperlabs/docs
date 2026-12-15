@@ -49,11 +49,11 @@ for (const order of orders) {
 
 ## Order Details
 
-`customer.orders.retrieve()` serves the order page of the account: the lines, the addresses, the payment method, the packages and the refund. Ask for the relationships the page shows. This call reads an order of the customer with its lines, its addresses, its payment method, its shipments and its refund:
+`customer.orders.retrieve()` serves the order page of the account: the lines, the addresses, the payment method, the packages and the refunds. Ask for the relationships the page shows. This call reads an order of the customer with its lines, its addresses, its payment method, its shipments and its refunds:
 
 ```ts
 const order = await sdk.store.customer.orders.retrieve(orderId, {
-  include: ['items', 'shippingAddress', 'billingAddress', 'paymentMethod', 'shippings', 'refund'],
+  include: ['items', 'shippingAddress', 'billingAddress', 'paymentMethod', 'shippings', 'refunds'],
 })
 
 order.payment_status // 'paid'

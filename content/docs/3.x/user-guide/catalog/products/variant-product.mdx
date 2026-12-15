@@ -90,21 +90,21 @@ Once attributes are attached, you can generate all variant combinations automati
 ### Automatic Generation
 
 1. Go to the **Variants** section of your product
-2. Click **Generate variants**. The button only shows once the product has attribute values
+2. Click **Generate variants**. The button only shows once the product has a value of a **Select**, **Checkbox** or **Color picker** attribute
 3. Shopper calculates all possible combinations from your attribute values
-4. Review the list in the **Generate variants** panel. Each combination is a row with a **Name** (required, filled in from the values), a **SKU (Stock Keeping Unit)** made from the product SKU and the values, a **Price** and a **Stock number value**. Rows marked **New** are variants that do not exist yet
-5. Edit the name, SKU, price and stock as needed. To leave out a combination you do not sell, click the delete icon on its row. If that combination is an existing variant, the variant is deleted when you save
-6. Click **Save** to create all variants at once
+4. Review the list in the **Generate variants** panel. Each combination is a row with a **Name** (required, filled in from the values), a **SKU (Stock Keeping Unit)** made from the product SKU and the values, a **Price** and a **Stock number value**. Rows marked **New** are variants that do not exist yet. A variant you already have keeps its SKU and price. It keeps its name too, unless you added an attribute since: it then takes the name of its new combination, such as S / Red
+5. Edit the name, SKU and price as needed. Stock can be set on new rows only: on an existing variant the field is greyed out and reads **Manage this variant's stock per location from its page.** To leave out a combination you do not sell, click the delete icon on its row. If that combination is an existing variant, the variant is deleted when you save
+6. Click **Save** to create all variants at once. Shopper checks every row first: if a name is empty, two rows share a SKU, a price has a comma or more decimals than your default currency has, or a stock is negative, the row shows the error under the field and nothing is saved
 
 <Screenshot src="/images/v3/product-variants-generate.png" alt="The Generate variants panel scrolled to its last size, color and material combinations, with 44 / Denim / Leather marked New." />
 
 <Warning>
-  The **Price** field in this panel does not convert decimals: type the amount in cents, for example 15000 for 150.00. It sets the price in your default currency only. To enter prices with decimals or in other currencies, leave it at 0 and use the **Product pricing** section on each variant's page.
+  Type the **Price** with a dot before the cents, for example 150.00. In a currency without decimals, such as XAF, type a whole amount, and in a currency with three decimals, such as KWD, type up to three decimals, for example 12.345. The price is in your default currency, and 0 keeps the current price. Set the other currencies in the **Product pricing** section on each variant's page.
 </Warning>
 
-<Warning>
-  Saving the panel again with a **Stock number value** above 0 on an existing variant replaces that variant's stock: Shopper clears its stock history and puts the whole quantity in your default inventory location. To change the stock of existing variants, set their **Stock number value** to 0 here and update the stock on each variant's page.
-</Warning>
+<Note>
+  The **Stock number value** only applies to new variants and goes to your default inventory location. To change the stock of an existing variant, use the **Quantity Inventory** list on its page.
+</Note>
 
 <Note>
   The number of variants equals the product of all attribute value counts. For example: 4 sizes x 3 colors = 12 variants. Keep this manageable, too many combinations can be hard to maintain.

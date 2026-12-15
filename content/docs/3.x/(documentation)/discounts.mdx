@@ -44,7 +44,7 @@ The `sh_discounts` table holds one row per discount (`sh_` is the default [table
 | `eligibility` | string | no | - | Key of the eligibility rule, such as `everyone` or `customers` |
 | `usage_limit` | unsigned integer | yes | null | Uses allowed across all customers, null for no limit |
 | `usage_limit_per_user` | boolean | no | `false` | Allows one use per customer |
-| `total_use` | unsigned integer | no | 0 | Uses so far |
+| `total_use` | unsigned integer | no | 0 | Uses held by orders, released uses excluded |
 | `start_at` | datetime | no | - | Start of the discount |
 | `end_at` | datetime | yes | null | End of the discount, null when it never expires |
 | `zone_id` | bigint | yes | null | Zone the discount is limited to, null for every zone |
@@ -56,7 +56,7 @@ The `sh_discounts` table holds one row per discount (`sh_` is the default [table
 | `created_at` | timestamp | yes | null | Creation timestamp |
 | `updated_at` | timestamp | yes | null | Last update timestamp |
 
-`start_at` has no default, so pass it when you create a discount. Several automatic discounts can have a null `code`: the unique index accepts more than one null. Deleting a zone or a campaign sets `zone_id` or `campaign_id` to null. Shopper updates `total_use` at checkout; leave it out of your own writes.
+`start_at` has no default, so pass it when you create a discount. Several automatic discounts can have a null `code`: the unique index accepts more than one null. Deleting a zone or a campaign sets `zone_id` or `campaign_id` to null. Shopper raises `total_use` at checkout and lowers it when the order is cancelled, archived or fully refunded, as described in [Released Uses](#released-uses); leave it out of your own writes.
 
 ### Discountable Table (Pivot)
 
@@ -232,7 +232,7 @@ Link a product with its morph alias, `$product->getMorphClass()` (`product` in t
 
 `zone()` returns the zone the discount is limited to, or null when it applies in every [zone](/3.x/zones). A cart in another zone is refused with "Discount is not available in this zone.".
 
-The zone also sets the currency of a fixed amount: a fixed-amount discount applies only to carts in the currency of its zone, or in the store default currency (`shopper_currency()`) when it has no zone. Once a fixed-amount discount has been used, its zone is frozen: saving a new `zone_id` throws `Shopper\Core\Exceptions\DiscountZoneFrozenException`, so past orders keep the currency they were discounted in.
+The zone also sets the currency of the amounts of a discount. `currencyCode()` returns the currency of the zone, then the currency of the campaign when the discount has no zone, then the store default currency (`shopper_currency()`). A fixed-amount discount, or a discount with a minimum purchase amount, applies only to carts in that currency. Once a fixed-amount discount has been [redeemed](#value-handling), its zone is frozen: saving a new `zone_id` throws `Shopper\Core\Exceptions\DiscountZoneFrozenException`, so past orders keep the currency they were discounted in.
 
 ### Campaign
 
@@ -250,13 +250,21 @@ $orderIds = OrderPromotion::query()
     ->pluck('order_id');
 ```
 
-From the order side, `$order->promotions` returns its `OrderPromotion` rows.
+The query includes the orders that gave their use back; add `->whereNull('released_at')` to keep only the orders that still hold one. From the order side, `$order->promotions` returns its `OrderPromotion` rows.
 
 ## Value Handling
 
 The `value` of a percentage discount is the percentage as a whole number: `20` takes 20% off. The `value` of a fixed-amount discount is in [cents](/3.x/money): `1000` takes $10.00 off. `Shopper\Core\Observers\DiscountObserver` checks the value each time a discount is saved and throws `Shopper\Core\Exceptions\InvalidDiscountValueException` when it is 0 or less, or when a percentage is above 100.
 
-Once a discount has been used (`total_use` above 0), its terms are frozen: saving a new `code`, `type` or `value` throws `Shopper\Core\Exceptions\DiscountTermsFrozenException`, so past orders keep matching the discount they used. To offer different terms, create a new discount, or duplicate the used one from the admin panel and change the copy.
+Once a discount has been redeemed, its terms are frozen: saving a new `code`, `type` or `value` throws `Shopper\Core\Exceptions\DiscountTermsFrozenException`, so past orders keep matching the discount they used. To offer different terms, create a new discount, or duplicate the used one from the admin panel and change the copy.
+
+`hasBeenRedeemed()` returns `true` when `total_use` is above 0 or when an order has an `OrderPromotion` row for the discount. A [released use](#released-uses) keeps its row, so a discount whose orders were all cancelled or refunded stays redeemed and keeps its frozen terms:
+
+```php
+if (! $discount->hasBeenRedeemed()) {
+    $discount->update(['value' => 15]);
+}
+```
 
 ## Dates
 
@@ -280,11 +288,26 @@ The `status` attribute returns a `Shopper\Core\Enum\DiscountStatus`, computed wh
 
 Each case has `getLabel()`, `getColor()` and `getIcon()` for display. The status reads the discount alone: it does not check the campaign budget, the eligibility or a cart.
 
+The `whereStatus()` scope filters a query on a status. It applies the conditions of the table in SQL, in the same order, so the query returns the discounts whose badge shows that status. `Draft` matches no discount, since a saved discount is never a draft. This query lists the discounts that reached their usage limit, to raise the limit of the ones that sell well:
+
+```php
+use Shopper\Core\Enum\DiscountStatus;
+use Shopper\Core\Models\Discount;
+
+$exhausted = Discount::query()
+    ->whereStatus(DiscountStatus::LimitReached)
+    ->get();
+```
+
 ## Automatic Discounts
 
 An automatic discount applies without a code. Its `trigger` column is `automatic` (`Shopper\Core\Enum\PromotionSource::Automatic`) instead of the default `code`, and it usually has no code.
 
-The `ApplyAutomaticPromotions` step of the [calculation pipeline](/3.x/cart#calculation-pipeline) loads the automatic discounts of the `active()` scope on every calculation. It attaches each one to the cart, as a `CartPromotion` of source `automatic`, when the discount passes its rules and would take at least one cent off the cart. It removes the ones the cart no longer qualifies for, and the ones whose discount was turned off or switched back to a code. The step does nothing while the cart holds a payment session with a provider, so the amount being paid does not change.
+The `ApplyAutomaticPromotions` step of the [calculation pipeline](/3.x/cart#calculation-pipeline) loads the automatic discounts of the `active()` scope on every calculation. It attaches each one to the cart, as a `CartPromotion` of source `automatic`, when the discount passes its rules and would take at least one cent off the cart. It removes the ones the cart no longer qualifies for, and the ones whose discount was turned off or switched back to a code, and `ApplyDiscounts` takes their discount off the lines in the same calculation. The step does nothing while the cart holds a payment session with a provider, so the amount being paid does not change.
+
+An automatic discount that ends during that payment stays on the cart. When the Store API places the order, the order keeps the discount unless the provider reports the payment as not collected. In that case the order is not created: the API releases the payment session, recalculates the cart without the discount, and answers `422` with the `promotion_not_applicable` code, from the `PromotionUnavailableException` of `CreateOrderFromCartAction`.
+
+With a manual payment method the cart holds no provider session, so the calculation that runs when the order is placed removes an automatic discount that ended, was turned off or reached its limit since the customer saw the total. `CreateOrderFromCartAction` compares the discounts shown before that calculation with the ones it kept, and refuses the order when a dropped one no longer holds. The Store API recalculates the cart without the discount and answers `422` with `promotion_not_applicable` for its dates or rules, `promotion_limit_reached` for a usage limit, or `promotion_budget_reached` for its campaign budget, so the customer confirms the new total before the order exists.
 
 An automatic discount follows the same rules as a code: dates, usage limits, eligibility, zone, minimum requirement, and the status and budget of its campaign. It also competes with the codes of the cart under the rules of [Priority and Combination](#priority-and-combination). A limit reached at checkout names it "automatic promotion" in the exception message, since it has no code.
 
@@ -315,19 +338,41 @@ A cart holds two Classic T-Shirts at $25.00 and a Hoodie at $60.00, so its line 
 
 ## Usage Limit Enforcement
 
-Two columns limit how often a discount is used: `usage_limit` caps the uses across all customers, and `usage_limit_per_user` allows one use per customer. `total_use` counts the uses. The cart checks both limits on every calculation, so a customer sees that a code is used up before paying. The checkout checks them again in the transaction that creates the order, because another checkout may have taken the last use in the meantime.
+Two columns limit how often a discount is used: `usage_limit` caps the uses across all customers, and `usage_limit_per_user` allows one use per customer. `total_use` counts the uses that orders still hold. The cart checks both limits on every calculation, so a customer sees that a code is used up before paying. The checkout checks them again in the transaction that creates the order, because another checkout may have taken the last use in the meantime.
 
 ### Global Usage Limit
 
-When the checkout creates the order, it increments `total_use` with a conditional update that only matches while `total_use` is below `usage_limit`. Two checkouts cannot both take the last use: the update of the second one matches no row, `DiscountLimitReachedException::global()` is thrown and the order transaction rolls back. On MySQL and MariaDB, the checkout also locks the discount rows of the cart, in ID order, at the start of the transaction.
+When the checkout creates the order, it increments `total_use` with a conditional update that only matches while `total_use` is below `usage_limit`. Two checkouts cannot both take the last use: the update of the second one matches no row, `DiscountLimitReachedException::global()` is thrown and the order transaction rolls back. Before it counts the first use, the checkout locks every discount of the order in ID order, so two checkouts that share several discounts wait for each other instead of deadlocking. The lock is `FOR UPDATE` on MySQL and MariaDB, where the checkout already locked the discount rows of the cart at the start of the transaction, and `FOR NO KEY UPDATE` on PostgreSQL, which lets other carts keep adding the same codes meanwhile. SQLite runs one write transaction at a time and takes no row lock.
 
-When the payment provider already collected the payment before the order is created, the checkout honors the discount the customer paid with: it records the use even when the limit was reached in between, so `total_use` can end above `usage_limit`. `total_use` is never decremented: a cancelled or refunded order keeps its use, while the [campaign budget](/3.x/campaigns#budgets) of the discount is given back.
+When the payment provider already collected the payment before the order is created, the checkout honors the discount the customer paid with: it records the use even when the limit was reached in between, so `total_use` can end above `usage_limit`. A cancelled, archived or fully refunded order gives its use back, as described in [Released Uses](#released-uses).
 
 ### Per-User Limit
 
-When `usage_limit_per_user` is `true`, the cart and the checkout look for an earlier order of the same customer with an `OrderPromotion` row for the discount: by `customer_id` for a signed-in customer, and by the email of the cart for a guest. The cart refuses the code with "Discount already used by this customer.", and the checkout throws `DiscountLimitReachedException::perUser()`.
+When `usage_limit_per_user` is `true`, the cart and the checkout look for an earlier order of the same customer with an `OrderPromotion` row for the discount: by `customer_id` for a signed-in customer, and by the email of the cart for a guest. Rows with a `released_at` date are skipped, so a customer whose order was cancelled, archived or fully refunded can use the code again. The cart refuses the code with "Discount already used by this customer.", and the checkout throws `DiscountLimitReachedException::perUser()`.
 
 The Store API requires an email before it completes a cart. A checkout you build yourself sets it with `setEmail()` on `CartManager` before it creates the order.
+
+### Released Uses
+
+A use belongs to an order only while the order stands. When an order is cancelled, archived or fully refunded (`releasesPromotions()` on the [order](/3.x/orders#status-check-methods)), each `OrderPromotion` row of the order gets a `released_at` date and the `total_use` of its discount goes down by 1. The code can then serve another order, and the per-user limit no longer counts it. The [campaign budget](/3.x/campaigns#budgets) the order reserved is given back at the same time. A partial refund releases nothing: the order still holds its use.
+
+Shopper releases uses on the queue, so the store needs a running queue worker:
+
+| Trigger | Runs |
+|---------|------|
+| `OrderCancelled` or `OrderArchived` | `Shopper\Core\Listeners\Orders\ReleaseDiscountUsageListener` |
+| A refund from the admin panel or `PaymentProcessingService::refund()` | `Shopper\Core\Jobs\SyncOrderPromotionsJob`, once the refund transaction commits |
+| A refund webhook, succeeded or failed | `Shopper\Core\Jobs\SyncOrderPromotionsJob` |
+
+Both read the order as it is when they run, not as it was when they were queued. When the provider declines a refund after a full refund was recorded, the payment status goes back to Paid or Partially refunded, and the job clears `released_at`, counts the use again and takes the campaign budget back. A use counted again can bring `total_use` above `usage_limit`. Running them again on an order whose state did not change does nothing, so webhook replays and queue retries never count a use twice.
+
+Nothing else releases a use. `transitionTo()` dispatches `OrderCancelled` and `OrderArchived`, so your own moves to Cancelled or Archived run the listener. When your code changes the payment status, with `transitionPaymentTo()` or by writing the column, dispatch the job to sync the discount uses and the campaign budget of the order:
+
+```php
+use Shopper\Core\Jobs\SyncOrderPromotionsJob;
+
+SyncOrderPromotionsJob::dispatch($order->id);
+```
 
 ### Helpers
 
@@ -341,7 +386,7 @@ $remaining = $discount->usage_limit === null
     : max(0, $discount->usage_limit - $discount->total_use);
 ```
 
-`total_use` can pass `usage_limit` when a collected payment is honored, so floor the remaining uses at 0.
+`total_use` can pass `usage_limit` when a collected payment is honored or a released use is counted again, so floor the remaining uses at 0. The remaining uses also go back up when an order releases its use, so a discount that reached its limit can apply again.
 
 ### Handling DiscountLimitReachedException
 
@@ -384,12 +429,12 @@ The messages of `DiscountLimitReachedException` read "The discount "SUMMER20" ha
 | Campaign currency | The campaign currency differs from the cart currency | `currency_mismatch` |
 | Eligibility | The rule of the `eligibility` key refuses the cart | Set by the rule |
 | Zone | The cart is in another zone than `zone_id` | `not_available_in_zone` |
-| Fixed amount currency | The currency of the zone, or the store default currency, differs from the cart currency | `currency_mismatch` |
+| Amount currency | For a fixed amount or a minimum purchase amount, `currencyCode()` (zone, then campaign, then store default currency) differs from the cart currency | `currency_mismatch` |
 | Minimum amount | The cart subtotal is below `min_required_value` | `min_amount_not_reached` |
 | Minimum quantity | The cart quantity is below `min_required_value` | `min_quantity_not_reached` |
 | Usage limit | `hasReachedLimit()` is `true` | `usage_limit_reached` |
 | Campaign budget | The campaign reached its budget | `campaign_budget_reached` |
-| One per customer | The customer already used the discount | `already_used` |
+| One per customer | An earlier order of the customer still holds a use of the discount | `already_used` |
 
 The keys live in the `shopper-cart::messages.discount` group. To change a message, override it in `lang/vendor/shopper-cart/en/messages.php`. The validator needs a calculated cart context:
 
@@ -427,7 +472,7 @@ return [
 ];
 ```
 
-The discount pages are no longer registered and the Promotions item leaves the Sales group of the sidebar. The flag only changes the admin panel: the cart keeps applying the active discounts, so turn them off with `is_active` if the store must stop honoring them. The [Configuration](/3.x/configuration#feature-flags) page lists every feature flag.
+The discount pages are no longer registered and the Promotions item leaves the Sales group of the sidebar. The cart stops applying every discount, with a code or automatic, the way it treats an expired one: the next calculation drops it from the carts that hold it, and converting a cart that still shows it throws `PromotionUnavailableException`. The discounts stay in the database and apply again once the feature is enabled. The [Configuration](/3.x/configuration#feature-flags) page lists every feature flag.
 
 ### Maximum Stacked Promotions
 
@@ -497,7 +542,7 @@ $discount = Discount::query()->create([
 
 #### Fixed Amount Discount with Minimum Order
 
-A `SAVE10` code takes $10.00 off orders of $50.00 or more, for the first 500 orders. Both amounts are in [cents](/3.x/money), in the store default currency since the discount has no zone:
+A `SAVE10` code takes $10.00 off orders of $50.00 or more, for the first 500 orders. Both amounts are in [cents](/3.x/money), in the store default currency since the discount has no zone and no campaign:
 
 ```php
 $discount = Discount::query()->create([
@@ -630,6 +675,12 @@ $summerSale->status->getLabel();
 
 The scope does not check eligibility, the zone, the minimum requirement or the campaign budget. To know whether a discount applies to a cart, use the validator, as shown in [Discount Validation](#discount-validation).
 
+The `whereCurrencyIn()` scope keeps the discounts charged in the given currency codes: those whose zone uses one of them, disabled currencies included, those without a zone whose campaign uses one of them, and, when the store default currency is among them, those with neither a zone nor a campaign:
+
+```php
+$kuwaiti = Discount::query()->whereCurrencyIn(['KWD'])->get();
+```
+
 ### Updating Discounts
 
 Dates, limits, requirements, eligibility and the stacking columns can change at any time, and the next calculation of each cart uses the new values:
@@ -641,7 +692,7 @@ $summerSale->update([
 ]);
 ```
 
-The code, type and value are frozen once the discount has been used, and so is the zone of a used fixed-amount discount, as described in [Value Handling](#value-handling). Deleting a discount deletes its `DiscountDetail` rows. Orders, order promotions and cart promotions keep their rows with a null `discount_id`, and each `OrderPromotion` keeps the code, type, value and amount of the discount.
+The code, type and value are frozen once the discount has been redeemed, and so is the zone of a redeemed fixed-amount discount, as described in [Value Handling](#value-handling). They stay frozen after the orders that used the discount are cancelled or refunded. Deleting a discount deletes its `DiscountDetail` rows. Orders, order promotions and cart promotions keep their rows with a null `discount_id`, and each `OrderPromotion` keeps the code, type, value and amount of the discount.
 
 ### Storefront Example
 
@@ -725,7 +776,7 @@ public function boot(): void
 }
 ```
 
-The promotion is created inside the checkout transaction. The [Events](/3.x/events#listening-to-events) page covers listeners and queues.
+The promotion is created inside the checkout transaction. A [released use](#released-uses) and a use counted again also go through queries, so neither the `updated` event of `OrderPromotion` nor the one of `Discount` fires then, and a cache like this one keeps its value until the next order. Listen to `OrderCancelled` and `OrderArchived` to react to a cancelled or archived order. A refund dispatches no event. The [Events](/3.x/events#listening-to-events) page covers listeners and queues.
 
 ## Permissions
 
@@ -742,7 +793,7 @@ The admin panel checks four permissions of the `discounts` resource, in the Sale
 
 ## In the Admin
 
-Merchants manage discounts under Sales, Promotions. The list shows each discount with its code, method (code or automatic), type, amount, what it applies to, eligibility, status, dates, usage limit, redemptions, zone and campaign, and filters by active state, method, campaign, application, eligibility, zone and start date. A discount can be edited, duplicated (the copy is inactive, gets a new code and starts at 0 uses) or deleted. New discounts go through a three-step wizard: Type, Conditions and Campaign. The edit page groups the fields in General, Configuration, Targeting, Combinations and Advanced, locks the zone of a used fixed-amount discount and the campaign of a used discount, and shows the uses, remaining uses, gross revenue, discount cost, orders and average order value of the paid orders that used it. The [User Guide](/3.x/user-guide) walks through these screens.
+Merchants manage discounts under Sales, Promotions. The list shows each discount with its code, method (code or automatic), type, amount, what it applies to, eligibility, status, dates, usage limit, redemptions, zone and campaign, and filters by active state, status, method, campaign, application, eligibility, zone and start date. A discount can be edited, duplicated (the copy is inactive, gets a new code and starts at 0 uses) or deleted. New discounts go through a three-step wizard: Type, Conditions and Campaign. The edit page groups the fields in General, Configuration, Targeting, Combinations and Advanced, locks the zone of a redeemed fixed-amount discount and the campaign of a redeemed discount, refuses a zone and a campaign with different currencies, and shows the uses, remaining uses, gross revenue, discount cost, orders and average order value of the processing or completed orders, paid or partially refunded, that used it. The [User Guide](/3.x/user-guide) walks through these screens.
 
 ## From a Storefront
 

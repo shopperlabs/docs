@@ -79,13 +79,15 @@ Checkout only offers methods that are enabled and whose driver is configured. Wh
 
 Click the pencil icon next to a method, update the fields, and click **Save changes**.
 
+Once an order uses the method, or a customer is paying with it at checkout, the **Driver** field is greyed out with the message "Orders or a checkout in progress use this provider, so it can no longer change." The other fields can still be edited.
+
 ### Enabling or Disabling
 
 Toggle the **Status** switch in the list to quickly enable or disable a payment method. Disabled methods are not shown at checkout.
 
 ### Deleting a Payment Method
 
-Click the trash icon and confirm. Orders that used this method are kept, but they no longer show a payment method.
+Click the trash icon and confirm. The trash icon is dimmed and cannot be clicked once an order uses the method, or while a customer is paying with it at checkout. Turn off its **Status** instead: customers no longer see it, and its orders can still be captured and refunded.
 
 ## Common Setups
 

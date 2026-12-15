@@ -17,7 +17,7 @@ Shopper supports two types of carriers:
 
 <Screenshot src="/images/v3/carriers-list.png" alt="The Carriers table with a manual carrier, a configured UPS carrier and a FedEx carrier that is not configured." />
 
-The carriers list shows all your configured carriers with their logo, name, driver, status, and last update date. The driver badge is gray for **Manual**, green for an API driver whose credentials are set, and orange for one whose credentials are missing. Search carriers by name, and enable or disable a carrier directly from the list using the status toggle.
+The carriers list shows all your configured carriers with their logo, name, driver, status, and last update date. The driver badge is gray for **Manual**, green for an API driver whose credentials are set, and orange for one whose credentials are missing. A carrier whose driver package your developer removed shows the driver code in an orange badge with the manual logo, and prices delivery with its delivery options, like a manual carrier. Search carriers by name, and enable or disable a carrier directly from the list using the status toggle.
 
 ## Adding a Carrier
 
@@ -69,6 +69,8 @@ To update a carrier's information:
 2. Update the fields you want to change
 3. Click **Save changes**
 
+Once an order has a shipment with the carrier, its **Driver** field is greyed out with the message "Shipments are tracked through this provider, so it can no longer change." The other fields can still be edited.
+
 ### Enabling or Disabling a Carrier
 
 You can quickly enable or disable a carrier without editing it by toggling the **Status** switch directly in the carriers list. Disabled carriers are not shown as shipping options during checkout.
@@ -81,7 +83,7 @@ To remove a carrier:
 2. Confirm the deletion
 
 <Warning>
-Deleting a carrier does not remove its delivery options, and a carrier that still has delivery options cannot be deleted. Remove its options from each zone first. If you have active orders using this carrier's shipping, consider disabling it instead of deleting it.
+The trash icon is dimmed and cannot be clicked while the carrier has delivery options, shipments or orders. Remove its options from each zone first. An option used by an order cannot be removed, so a carrier that has served orders stays: turn off its **Status** instead.
 </Warning>
 
 ## Setting Up Delivery Options
@@ -123,7 +125,7 @@ All delivery options for a zone are displayed in the zone's detail page under th
 
 ### Editing or Removing Delivery Options
 
-To edit a delivery option, click the pencil icon next to it. To remove it, click the trash icon and confirm.
+To edit a delivery option, click the pencil icon next to it. To remove it, click the trash icon and confirm. Once an order has used the option, its trash icon is dimmed: turn off its **Visibility** instead to stop offering it at checkout.
 
 ## Common Setups
 

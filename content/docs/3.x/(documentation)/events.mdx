@@ -106,14 +106,16 @@ The order events carry the order as `public Order $order`, typed with the `Shopp
 | `OrderCreated` | `Order $order` | An order row is inserted, at checkout or from your own code |
 | `OrderItemCreated` | `OrderItem $orderItem` | An order item row is inserted |
 | `OrderPaid` | `Order $order` | The payment status becomes Paid, see [Payment Events](#payment-events) |
+| `OrderRefunded` | `Order $order` | The payment status becomes Partially refunded or Refunded, see [Payment Events](#payment-events) |
+| `OrderRefundFailed` | `Order $order` | The provider takes back a refund already counted, see [Payment Events](#payment-events) |
 | `OrderShipped` | `Order $order` | The shipping status of the order becomes Shipped, see [Shipment Events](#shipment-events) |
 | `OrderCompleted` | `Order $order` | The order moves to Completed |
 | `OrderCancelled` | `Order $order` | The order moves to Cancelled |
-| `OrderArchived` | `Order $order` | The order is archived from the admin panel |
+| `OrderArchived` | `Order $order` | The order moves to Archived |
 | `OrderNoteAdded` | `Order $order` | A private note is saved on the order in the admin panel |
 | `OrderDeleted` | `Order $order` | An order is deleted, soft or forced |
 
-`OrderCreated`, `OrderItemCreated` and `OrderDeleted` come from model observers, so they fire wherever the row is created or deleted. An order inserted by your own code outside a transaction dispatches `OrderCreated` at once, before you add its items. The admin panel never deletes an order: `OrderDeleted` only fires when your code deletes one.
+`OrderCreated`, `OrderItemCreated` and `OrderDeleted` come from model observers, so they fire wherever the row is created or deleted. `OrderCompleted`, `OrderCancelled`, `OrderArchived`, `OrderPaid` and `OrderRefunded` come from the status transitions of the order, described below, so they fire wherever the status moves. An order inserted by your own code outside a transaction dispatches `OrderCreated` at once, before you add its items. The admin panel never deletes an order: `OrderDeleted` only fires when your code deletes one.
 
 ### Order Lifecycle
 
@@ -127,41 +129,46 @@ An order carries three statuses: `status` for the order itself, `payment_status`
 | Cancelled | Archived |
 | Archived | None |
 
-`$order->transitionTo()` refuses any other move with a `Shopper\Core\Exceptions\InvalidOrderStatusTransitionException`. It dispatches no event: the code that moves the order dispatches the matching event after the transition. Shopper moves orders in these places:
+`$order->transitionTo()` refuses any other move with a `Shopper\Core\Exceptions\InvalidOrderStatusTransitionException`. It dispatches `OrderCompleted`, `OrderCancelled` or `OrderArchived` when the order moves to Completed, Cancelled or Archived, and no event for a move to Processing. These events wait for the database transaction to commit, so a transition rolled back dispatches nothing. Shopper moves orders in these places:
 
 | Move | Triggered by | Event |
 |------|--------------|-------|
 | Created as New | The checkout turns a cart into an order | `OrderCreated` |
 | New to Processing | Start processing or Mark as paid in the admin panel, or the carrier picking up the first package | None |
-| Processing to Completed | Mark complete in the admin panel, offered once the order is paid, or automatically once the order is paid and every item is delivered | `OrderCompleted` |
-| To Cancelled | Cancel Order in the admin panel, a cancellation reported by the payment provider on an unpaid order, or the hourly `shopper:orders:reclaim` command for orders left unpaid | `OrderCancelled` |
-| To Archived | Archive in the admin panel, offered for orders neither paid nor completed | `OrderArchived` |
+| Processing to Completed | Mark complete in the admin panel, or automatically once every item is delivered, both while the payment is Paid or Partially refunded | `OrderCompleted` |
+| To Cancelled | Cancel Order in the admin panel or `CancelOrderAction`, Archive for an order that can still be cancelled, a cancellation reported by the payment provider on an unpaid order, or the hourly `shopper:orders:reclaim` command for orders left unpaid | `OrderCancelled` |
+| To Archived | Archive in the admin panel or `ArchiveOrderAction`, offered when the order is not completed and its payment is neither Paid nor Partially refunded. An order that can still be cancelled is cancelled first | `OrderCancelled` for that order, then `OrderArchived` |
 
-The automatic completion runs in two places: when the last package of a paid order is delivered, and when an order whose items are all delivered gets paid, through the `OrderPaid` listener Shopper registers. An item whose package came back is never counted as delivered, so an order with a returned package is not completed automatically. The delay before `shopper:orders:reclaim` cancels an unpaid order is set by `reclaim_pending_after_hours` in `config/shopper/orders.php`, described on the [Configuration](/3.x/configuration) page.
+The automatic completion runs in two places: when the last package of an order whose payment is Paid or Partially refunded is delivered, and when an order whose items are all delivered gets paid, through the `OrderPaid` listener Shopper registers. An item whose package came back is never counted as delivered, so an order with a returned package is not completed automatically. The delay before `shopper:orders:reclaim` cancels an unpaid order is set by `reclaim_pending_after_hours` in `config/shopper/orders.php`, described on the [Configuration](/3.x/configuration) page.
 
-When your own code moves an order, dispatch the matching event after the transition so that your listeners and the webhooks see the change:
+To cancel or archive an order, call `Shopper\Core\Actions\CancelOrderAction` or `Shopper\Core\Actions\ArchiveOrderAction`: they release the payment at the provider before the transition. When your own code moves an order, the transition dispatches the event, and your listeners and the webhooks see the change. This call completes an order and dispatches `OrderCompleted`:
 
 ```php
 use Shopper\Core\Enum\OrderStatus;
-use Shopper\Core\Events\Orders\OrderCompleted;
 
 $order->transitionTo(OrderStatus::Completed);
-
-OrderCompleted::dispatch($order);
 ```
+
+Do not dispatch the event yourself after the transition, or your listeners and the webhooks receive it twice.
 
 ## Payment Events
 
-The payment status follows its own state machine, `Shopper\Core\Enum\PaymentStatus`: Pending moves to Authorized, Paid or Voided; Authorized to Paid or Voided; Paid to Partially refunded or Refunded; Partially refunded to Partially refunded or Refunded. Only the move to Paid dispatches an event. Amounts in payment events are in cents.
+The payment status follows its own state machine, `Shopper\Core\Enum\PaymentStatus`: Pending moves to Authorized, Paid or Voided; Authorized to Paid or Voided; Paid to Partially refunded or Refunded; Partially refunded to Partially refunded or Refunded. `$order->transitionPaymentTo()` dispatches `OrderPaid` for the move to Paid and `OrderRefunded` for a move to Partially refunded or Refunded, after the database transaction commits. Amounts in payment events are in cents.
 
 | Event | Namespace | Payload | Dispatched when |
 |-------|-----------|---------|-----------------|
 | `OrderPaid` | `Shopper\Core\Events\Orders` | `Order $order` | The payment status becomes Paid |
+| `OrderRefunded` | `Shopper\Core\Events\Orders` | `Order $order` | The payment status becomes Partially refunded or Refunded |
+| `OrderRefundFailed` | `Shopper\Core\Events\Orders` | `Order $order` | The provider takes back a refund already counted |
 | `PaymentFailed` | `Shopper\Payment\Events` | `Order $order`, `TransactionType $type`, `?string $reason` | The provider declines an authorization, a capture or a refund |
 | `PaymentOrphaned` | `Shopper\Core\Events\Payments` | `string $driver`, `string $reference`, `?int $amount`, `?string $cartId` | A payment authorized or captured by the provider still has no order |
 | `OrphanedPaymentRefunded` | `Shopper\Core\Events\Payments` | `string $driver`, `string $reference`, `?int $amount` | An orphaned payment is refunded |
 
-`OrderPaid` is dispatched by `$order->transitionPaymentTo(PaymentStatus::Paid)`, whatever moved the payment: Mark as paid in the admin panel for offline payments such as cash on delivery, Capture payment in the admin panel for an authorized payment, or the capture event of the payment provider, applied at checkout, from the provider's webhook or by the `shopper:payments:reconcile` command.
+`OrderPaid` is dispatched by `$order->transitionPaymentTo(PaymentStatus::Paid)`, whatever moved the payment: Mark as paid in the admin panel for offline payments such as cash on delivery, Capture payment in the admin panel for an authorized payment, the capture event of the payment provider, applied at checkout, from the provider's webhook or by the `shopper:payments:reconcile` command, or the Store API checkout of an order whose total is zero.
+
+`OrderRefunded` fires on each partial refund and on the refund that completes it: a payment refunded in three parts dispatches it three times. The event carries the order, not the refund: read `payment_status` for the new status, and the `refunds` of the order for the amounts, described in [Order Refunds](/3.x/payments#order-refunds). A refund still waiting for the provider dispatches it once the provider confirms it, when the payment status moves.
+
+`OrderRefundFailed` fires when the provider takes back a refund it had already confirmed. Shopper sets the payment status from the refunds that remain, Partially refunded or Paid when none is left, as described in [Status Transitions](/3.x/payments#status-transitions), then dispatches the event even when the status does not change: an order with two confirmed refunds stays Partially refunded when the provider takes one back. A failure the provider reports twice dispatches it once. A failed refund that was still pending leaves the payment status as it is and dispatches no `OrderRefundFailed`. Both cases dispatch `PaymentFailed` with the `Refund` type.
 
 `PaymentFailed` carries `$type`, a `Shopper\Payment\Enum\TransactionType` case (`Authorize`, `Capture` or `Refund`), and `$reason`, the message returned by the provider. A payment failure reported by the provider's webhook only dispatches the event while the payment is still pending: the order keeps its reserved stock so that the customer can try again. A refund the provider reports as failed dispatches it with the `Refund` type whatever the payment status, as described in [Pending Refunds](/3.x/payments#pending-refunds).
 
@@ -308,11 +315,18 @@ Shopper listens to some of its own events. Check this list before writing a list
 |-------|----------|--------------|------|
 | `OrderCreated` | `Shopper\Listeners\EnsureCustomerRole` | Gives the order's customer the role set in `config('shopper.admin.roles.user')` | During the request |
 | `OrderPaid` | `Shopper\Core\Listeners\Orders\CompleteFulfilledOrderListener` | Completes the order when every item is already delivered | During the request |
-| `OrderCancelled` | `Shopper\Core\Listeners\Orders\RestoreOrderStockListener` | Puts the stock reserved by the order back on sale | Default queue |
+| `OrderCancelled` | `Shopper\Core\Listeners\Orders\RestoreOrderStockListener` | Puts the stock of the items not shipped yet back on sale | Default queue |
 | `OrderCancelled` | `Shopper\Core\Listeners\Orders\ReleaseCampaignBudgetListener` | Gives the discount budget spent by the order back to its campaign | Default queue |
+| `OrderCancelled` | `Shopper\Core\Listeners\Orders\ReleaseDiscountUsageListener` | Gives the discount uses of the order back, so `total_use` goes down and the per-user limit no longer counts the order | Default queue |
+| `OrderArchived` | `Shopper\Core\Listeners\Orders\RestoreOrderStockListener` | Puts the stock of the items not shipped yet, and of the items of a returned package, back on sale | Default queue |
+| `OrderArchived` | `Shopper\Core\Listeners\Orders\ReleaseCampaignBudgetListener` | Gives the discount budget spent by the order back to its campaign, unless the cancellation already did | Default queue |
+| `OrderArchived` | `Shopper\Core\Listeners\Orders\ReleaseDiscountUsageListener` | Gives the discount uses of the order back, unless the cancellation already did | Default queue |
+| `OrderShipmentEventRecorded` | `Shopper\Core\Listeners\Orders\RestoreOrderStockListener` | On a cancelled or archived order whose package changes status, takes the stock of a package picked up out of sale again and puts the stock of a returned one back | Default queue, only for a cancelled or archived order |
 | `PaymentOrphaned` | `Shopper\Cart\Listeners\RecognizeOrphanedPayment` | Recognizes a payment that matches a cart | During the command |
 | `PaymentOrphaned` | `Shopper\Api\Listeners\CompleteOrphanedCart` | Completes the cart the payment belongs to, with the Store API installed | During the command |
 | `OrphanedPaymentRefunded` | `Shopper\Cart\Listeners\ForgetRefundedPaymentSession` | Clears the refunded payment session from its cart | During the request or the command |
+
+Shopper registers no listener on `OrderRefunded` or `OrderRefundFailed`. `PaymentProcessingService` queues `Shopper\Core\Jobs\SyncOrderPromotionsJob` after a refund from the admin panel or `refund()` and after each refund webhook, once the transaction commits. The job gives the discount uses and the campaign budget back when the payment is fully refunded, and takes them again when the provider declines the refund, as described in [Released Uses](/3.x/discounts#released-uses). It runs on the default queue.
 
 When `notifications.database.enabled` is `true` in `config/shopper/admin.php` (`false` by default), the admin panel also notifies its administrators under the bell of the top bar on `OrderCreated`, `OrderPaid`, `PaymentFailed` and `ProductImportCompleted`. These four listeners run on a queue named `notifications`, so the queue worker must listen to it. The [Notifications](/3.x/notifications) page describes them.
 
@@ -362,7 +376,7 @@ class SendDeliveryConfirmation implements ShouldQueue
 
 ## Webhooks
 
-Fourteen of these events can also reach external systems as signed HTTP requests. A webhook subscription picks events by their public name, given in the Webhook column of the [reference table](#all-events-reference), such as `order.paid` or `shipment.delivered`. The other events are never sent as webhooks. The map from event class to name lives in the `events` key of `config/shopper/webhooks.php`, and the `Shopper\Core\Webhooks\Facades\Webhooks` facade registers your own events with `Webhooks::register()`. The [Webhooks](/3.x/webhooks) page covers subscriptions, payloads, signatures and retries.
+Sixteen of these events can also reach external systems as signed HTTP requests. A webhook subscription picks events by their public name, given in the Webhook column of the [reference table](#all-events-reference), such as `order.paid` or `shipment.delivered`. The other events are never sent as webhooks. The map from event class to name lives in the `events` key of `config/shopper/webhooks.php`, and the `Shopper\Core\Webhooks\Facades\Webhooks` facade registers your own events with `Webhooks::register()`. The [Webhooks](/3.x/webhooks) page covers subscriptions, payloads, signatures and retries.
 
 ## All Events Reference
 
@@ -373,6 +387,8 @@ The After commit column marks the events that implement `ShouldDispatchAfterComm
 | `OrderCreated` | `Shopper\Core\Events\Orders` | Yes | `order.created` |
 | `OrderItemCreated` | `Shopper\Core\Events\Orders` | Yes | None |
 | `OrderPaid` | `Shopper\Core\Events\Orders` | Yes | `order.paid` |
+| `OrderRefunded` | `Shopper\Core\Events\Orders` | Yes | `order.refunded` |
+| `OrderRefundFailed` | `Shopper\Core\Events\Orders` | Yes | `order.refund_failed` |
 | `OrderShipped` | `Shopper\Core\Events\Orders` | Yes | `order.shipped` |
 | `OrderCompleted` | `Shopper\Core\Events\Orders` | Yes | `order.completed` |
 | `OrderCancelled` | `Shopper\Core\Events\Orders` | Yes | `order.cancelled` |

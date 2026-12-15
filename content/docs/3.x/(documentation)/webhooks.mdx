@@ -13,7 +13,7 @@ The payload is built during the request that fired the event, after its database
 
 ## Available Events
 
-A subscription picks events by their public name, the string the receiver gets in the `event` field. Shopper registers fourteen, listed by the `Shopper\Core\Enum\WebhookEventType` enum:
+A subscription picks events by their public name, the string the receiver gets in the `event` field. Shopper registers sixteen, listed by the `Shopper\Core\Enum\WebhookEventType` enum:
 
 | Name | Event class | Sent when | Data |
 |------|-------------|-----------|------|
@@ -22,6 +22,8 @@ A subscription picks events by their public name, the string the receiver gets i
 | `order.cancelled` | `OrderCancelled` | The order is cancelled | [Order](#order-data) |
 | `order.shipped` | `OrderShipped` | The shipping status of the order becomes Shipped | [Order](#order-data) |
 | `order.completed` | `OrderCompleted` | The order moves to Completed | [Order](#order-data) |
+| `order.refunded` | `OrderRefunded` | The payment status becomes Partially refunded or Refunded, once for each refund | [Order](#order-data) |
+| `order.refund_failed` | `OrderRefundFailed` | The provider takes back a refund it had confirmed | [Order](#order-data) |
 | `shipment.created` | `OrderShipmentCreated` | A package is created for the order | [Shipment](#shipment-data) |
 | `shipment.delivered` | `OrderShipmentDelivered` | A package reaches Delivered | [Shipment](#shipment-data) |
 | `shipment.delivery_failed` | `OrderShipmentDeliveryFailed` | A package reaches Delivery failed | [Shipment](#shipment-data) |
@@ -34,7 +36,7 @@ A subscription picks events by their public name, the string the receiver gets i
 
 The [Events](/3.x/events#all-events-reference) page gives the namespace of each class and the exact moments it fires. `product.updated` only follows the main product form: saving the pricing, inventory, media or SEO of a product sends nothing, as [Product Events](/3.x/events#product-events) explains.
 
-The first thirteen names come from the `events` key of `config/shopper/webhooks.php`. The `shopper/cart` package registers `cart.completed` itself, so the name exists only when that package is installed. Its data is the order the cart became. Your own events join the list through [Registering Custom Events](#registering-custom-events).
+The first fifteen names come from the `events` key of `config/shopper/webhooks.php`. The `shopper/cart` package registers `cart.completed` itself, so the name exists only when that package is installed. Its data is the order the cart became. Your own events join the list through [Registering Custom Events](#registering-custom-events).
 
 ## Payload
 
@@ -68,8 +70,13 @@ The body wraps the data of the resource in an envelope. An `order.paid` request 
         "shipping_status": "unfulfilled",
         "price_amount": 6498,
         "tax_amount": 1000,
+        "tax_inclusive": false,
         "shipping_amount": 500,
+        "shipping_tax_total": 0,
+        "shipping_carrier_name": "UPS",
+        "shipping_service_name": "UPS Ground",
         "currency_code": "USD",
+        "locale": "en",
         "email": "jane@example.com",
         "created_at": "2026-11-17T14:30:51+00:00"
     }
@@ -103,10 +110,17 @@ The `order.*` events and `cart.completed` send the order. Amounts are integers i
 | `shipping_status` | string | `unfulfilled`, `partially_shipped`, `shipped`, `partially_delivered`, `delivered`, `partially_returned` or `returned` |
 | `price_amount` | integer | Order total |
 | `tax_amount` | integer or null | Tax total |
+| `tax_inclusive` | boolean or null | Whether the prices of the order include tax, null on orders placed before the field existed |
 | `shipping_amount` | integer or null | Shipping cost |
+| `shipping_tax_total` | integer | Part of `tax_amount` charged on shipping, `0` when the shipping carries no tax |
+| `shipping_carrier_name` | string or null | Name of the carrier the delivery was bought from |
+| `shipping_service_name` | string or null | Name of the shipping service chosen at checkout |
 | `currency_code` | string | ISO 4217 code of the order currency |
+| `locale` | string or null | Language of the customer at checkout, see [Order Language](/3.x/orders#order-language) |
 | `email` | string or null | Email of the customer |
 | `created_at` | string | Creation date, in ISO 8601 |
+
+`order.refunded` and `order.refund_failed` send the order as it stands after the change, without the ID or the amount of the refund. Read `payment_status` to know where the refunds stand: `partially_refunded` or `refunded` after `order.refunded`, `partially_refunded` or `paid` after `order.refund_failed`, which also fires when the status stays `partially_refunded`.
 
 ### Shipment Data
 
@@ -282,7 +296,7 @@ php artisan vendor:publish --tag=shopper-config
 
 | Key | Environment variable | Default | Description |
 |-----|----------------------|---------|-------------|
-| `events` | | The 13 core events | Event class to public name. Remove a line to stop offering that event |
+| `events` | | The 15 core events | Event class to public name. Remove a line to stop offering that event. A published file keeps its own list: an event a release adds reaches it only once you add its line, as the [Upgrade Guide](/3.x/upgrade) lists |
 | `database.connection` | `SHOPPER_WEBHOOKS_DB_CONNECTION` | Default connection | Connection of the webhook subscriptions, events and deliveries |
 | `allowed_hosts` | `SHOPPER_WEBHOOKS_ALLOWED_HOSTS` | Empty | Comma-separated hosts webhooks may be sent to. Empty allows any public host |
 | `max_subscriptions` | `SHOPPER_WEBHOOKS_MAX_SUBSCRIPTIONS` | `50` | Maximum number of subscriptions the admin panel creates. `0` removes the limit |

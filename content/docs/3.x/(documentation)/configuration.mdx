@@ -48,6 +48,8 @@ To serve the admin panel on its own domain, such as `admin.example.com`, set `SH
 'domain' => env('SHOPPER_DOMAIN'),
 ```
 
+The password reset and team invitation emails and the buttons of the [database notifications](/3.x/notifications#database-notifications) build their links from `APP_URL`, never from the request, so a forged `Host` header cannot send a reset token or a notification link to another site. `SHOPPER_DOMAIN` replaces only the host of `APP_URL`: the scheme and the port stay those of `APP_URL`. With `APP_URL=https://example.com` and `SHOPPER_DOMAIN=admin.example.com`, the links open `https://admin.example.com/cpanel/password/reset/...`. Set `APP_URL` to the public URL of the application, with the scheme and port the admin panel answers on and the subfolder it runs in, if any, or the links point to a page that does not load. An add-on builds the same links with `shopper()->route()`, described in [Routes](/3.x/addons/admin-panel#routes).
+
 The branding keys set the logo, the favicon and the Filament primary color of the admin panel:
 
 ```php title="config/shopper/admin.php"
@@ -164,6 +166,8 @@ return [
 
 A store that does not collect product reviews sets `'review' => FeatureState::Disabled`: the reviews page and its sidebar link are removed. Suppliers are the only section disabled on a fresh install; enable them to show the supplier field on products.
 
+Disabling `discount` or `campaign` also stops their promotions at checkout, as the [Discounts](/3.x/discounts#disabling-discounts) and [Campaigns](/3.x/campaigns#disabling-campaigns) pages explain.
+
 ## Models
 
 `config/shopper/models.php` lists the class Shopper uses for each swappable model. Replace a class with your own, which extends the original, and the admin panel, the relationships and the route bindings all use it:
@@ -205,6 +209,8 @@ return [
 
 Set `SHOPPER_ENABLED_TWO_FACTOR=true` to make two-factor authentication available to admin users, and `SHOPPER_ENABLED_PASSKEYS=true` to let them sign in with a passkey. Neither is forced on anyone: each user turns them on from their account page. The [Two-Factor Authentication](/3.x/two-factor) page lists what your `User` model needs for both.
 
+The `web` guard is also the guard of Laravel's own login, so a storefront that signs customers in with the session shares it with the admin panel, as long as both read the same session cookie, which is the case on the same domain. A team member without two-factor authentication who signs in on the storefront can then open the admin panel without signing in again. A team member with two-factor authentication cannot: while `2fa_enabled` is `true`, the admin panel accepts them only after a sign-in through its own login page or a passkey. When they open it with a storefront sign-in, Shopper signs them out and sends them to the admin login page, and since the sign-out ends the session, they are signed out of the storefront too. [Signing In from Your Own Code](/3.x/two-factor#signing-in-from-your-own-code) shows how a custom sign-in, such as single sign-on, opens the admin panel for them.
+
 ## Middleware
 
 The `middleware` key adds your own middleware to every admin route behind the login, for example to log admin activity or restrict access to an office IP range:
@@ -212,6 +218,10 @@ The `middleware` key adds your own middleware to every admin route behind the lo
 ```php title="config/shopper/routes.php"
 'middleware' => [],
 ```
+
+These middleware also protect the clicks made on a page that is already open. Shopper registers them as Livewire persistent middleware, so they run again on every Livewire update request of the admin pages: opening a slide-over, running an action, polling. The check that the user can access the admin panel and that the store is set up runs again on those requests too. Aliases and middleware groups are resolved to their classes, and a middleware written with parameters is matched on its class name and still receives its parameters. List classes or aliases rather than groups such as `web`, which the admin routes already run.
+
+Livewire keeps one list of persistent middleware for the whole application. A class you add here also runs again on the Livewire update requests of your other routes that use it, such as the account pages of a Livewire storefront.
 
 ## Custom Routes
 
@@ -393,6 +403,6 @@ The variables Shopper reads from your `.env` file, besides those of the payment 
 | `SHOPPER_API_PER_PAGE` | `15` | Default page size of the Store API |
 | `SHOPPER_API_TOKEN_EXPIRATION` | `43200` | Lifetime of customer tokens, in minutes (30 days) |
 | `SHOPPER_API_DEFAULT_ZONE` | none | Zone code used when a request sends none |
-| `SHOPPER_API_DEFAULT_CHANNEL` | none | Channel slug used when a request sends none, or one that is unknown or disabled |
+| `SHOPPER_API_DEFAULT_CHANNEL` | none | Channel slug used when a request sends none, or one that is unknown or disabled. When empty, the API uses the default channel |
 
 The variables of the payment and shipping packages and of each driver are listed on their pages.

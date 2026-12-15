@@ -20,6 +20,8 @@ The admin panel builds these notifications with Filament's notifications package
 
 The body names the order number, for example "Order ORD-20260312-000042 has just been placed." A failed payment shows in red, and an import with row errors in orange. The button opens the order, or the product list for an import, and marks the notification as read. An import that stops before the end, with the `Failed` status, sends no notification.
 
+The link of the button starts with `APP_URL`, its host replaced by `SHOPPER_DOMAIN` when that is set, like the [password reset link](#mail-notifications). It never takes the host of the current request: with `QUEUE_CONNECTION=sync`, the listener runs inside the checkout request of the customer, who sends its `Host` header. Set `APP_URL` to the public URL of the application, subfolder included, as [Admin Panel](/3.x/configuration#admin-panel) explains.
+
 The four listeners live in the `Shopper\Listeners\Notifications` namespace:
 
 | Listener | Event |
@@ -172,7 +174,7 @@ class SendDeliveryFailedNotification extends SendsOrderNotification
 }
 ```
 
-Laravel discovers the listener in `app/Listeners`. Unlike Shopper's listeners, which are only registered when the flag is on, yours always runs: the configuration check keeps it from filling the table while the bell is hidden. For a notification that is not about an order, call `sendToDatabase()` on the Filament notification with the recipients of your choice, such as `User::query()->administrators()->get()`.
+Laravel discovers the listener in `app/Listeners`. Unlike Shopper's listeners, which are only registered when the flag is on, yours always runs: the configuration check keeps it from filling the table while the bell is hidden. For a notification that is not about an order, call `sendToDatabase()` on the Filament notification with the recipients of your choice, such as `User::query()->administrators()->get()`, and build the URL of its button with `shopper()->route()`, described in [Routes](/3.x/addons/admin-panel#routes), as the order listeners do.
 
 ## Replacing a Notification
 
@@ -240,6 +242,8 @@ Shopper sends three emails from the admin panel, as Laravel notifications in the
 The team member email is titled "Welcome to Shopper", and its "Choose my password" button opens the admin's password reset page. The customer email is titled "Welcome to" followed by `config('app.name')`, and its "Choose my password" button opens the password reset page of your storefront. The reset email links to the admin page where the user picks a new password. **Send Invite** is on by default in the team member form, and **Send an invitation email** is off by default in the customer form. Creating team members is covered on the [Team](/3.x/team) page.
 
 `AdminSendCredentials` takes the reset token in its constructor. The admin creates the team member with a random password nobody sees, asks the default password broker for a token with `Password::sendResetLink()`, and the email links to the admin's `shopper.password.reset` route with the token and the member's email. Unlike `CustomerSendCredentials`, it extends Laravel's `Illuminate\Notifications\Notification`, not `ResetPassword`, so neither `ResetPassword::createUrlUsing()` nor `ResetPassword::toMailUsing()` changes it. The expiry and throttle described below apply the same way: a throttled request creates the member and shows the warning "The team member was created, but the invitation email was not sent." Its welcome flow is described on the [Team](/3.x/team#welcome-email) page.
+
+The links of `AdminSendCredentials` and `AdminResetPassword` start with `APP_URL`, never with the host of the request that sent the email, so a forged `Host` header cannot send a token to another site. When `SHOPPER_DOMAIN` is set, it replaces the host of `APP_URL`, and the scheme and port of `APP_URL` stay: `APP_URL` must hold the ones the admin panel answers on, as [Admin Panel](/3.x/configuration#admin-panel) explains.
 
 `CustomerSendCredentials` extends Laravel's `Illuminate\Auth\Notifications\ResetPassword`. The admin creates the customer with a random password nobody sees, asks the default password broker for a reset token with `Password::sendResetLink()`, and passes that token to the constructor. The link comes from the callback registered with `ResetPassword::createUrlUsing()`, shown in [From a Storefront](#from-a-storefront), or else from a route of your application named `password.reset`. The admin's own `shopper.password.reset` route does not count. When neither exists, the form hides the **Send an invitation email** checkbox, and the customer chooses a password through the forgot password flow of your storefront.
 

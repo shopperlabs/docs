@@ -32,6 +32,8 @@ Four stat cards sit above the list, in your store currency:
 | **Active customers** | Customers who placed at least one paid order, with their share of all customers |
 | **Average lifetime value** | Average revenue per active customer |
 
+A partially refunded order counts as paid in these figures, and the refunds that went through are subtracted from the lifetime value.
+
 The figures are cached for a few minutes, so a new customer or order can take a moment to show up in them.
 
 ## Customer List
@@ -43,7 +45,7 @@ The customer list displays:
 | **Full Name** | Customer's full name and picture |
 | **Email address** | Contact email address, with an icon when the email is verified |
 | **Country** | Country of the customer's first address |
-| **Order Placed** | Number of paid orders that are processing or completed |
+| **Order Placed** | Number of orders that are processing or completed, with a payment **Paid** or **Partially refunded** |
 | **Registered At** | When they registered |
 
 You can filter the list by **E-mail Verified** (**Yes** or **No**) and by registration date: pick the first day of the period in **From** and the last day in **to**. Both days are included, and you can fill only one of the two.
@@ -56,7 +58,7 @@ If you don't have any customers yet, the page shows **Manage customer orders & d
 
 ## Customer Details
 
-Click a customer's name, or the eye icon (**View**), to open their profile. The header shows their picture and name, an **Active** or **Inactive** badge (active means at least one paid order), and their **Customer ID**. Once they have paid orders, it also shows the total they spent in your store currency, their number of orders, and when they placed the last one. On the right, the **Anonymize customer** button and the previous and next arrows move you to the neighboring customers.
+Click a customer's name, or the eye icon (**View**), to open their profile. The header shows their picture and name, an **Active** or **Inactive** badge (active means at least one paid order), and their **Customer ID**. Once they have paid orders, it also shows the total they spent in your store currency minus your refunds, their number of orders, and when they placed the last one. On the right, the **Anonymize customer** button and the previous and next arrows move you to the neighboring customers.
 
 Below the header, the **Profile**, **Orders**, and **Addresses** tabs fill the left side. The right side holds three cards:
 

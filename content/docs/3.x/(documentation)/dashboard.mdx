@@ -11,7 +11,7 @@ The dashboard is the first screen after login. On a new store, administrators an
 
 The dashboard page renders four Livewire components. The stat cards, the top products and the recent orders load lazily: the page shows a placeholder for each and fills it once the first paint is done, so a slow query never holds the whole page.
 
-Revenue is counted the same way in the stat card and the chart: the order totals with a payment status of Paid, Partially refunded or Refunded, minus the settled `OrderRefund` records of the period. Shopper's payment service does not create these records, so a refund only lowers the revenue once your application records it, as described in [Order Refunds](/3.x/payments#order-refunds).
+Revenue is counted the same way in the stat card and the chart: the order totals with a payment status of Paid, Partially refunded or Refunded, minus the successful `refund` transactions (`Shopper\Payment\Models\PaymentTransaction`) in the same currency. An order counts in the month it was placed and a refund in the month it was made, so a month with more refunds than sales shows a negative revenue. Refunds made with the Refund action of the order page, with `refund()` or reported by a provider webhook all lower it; a pending refund lowers it once it succeeds. The dashboard does not read `OrderRefund` records.
 
 ### Stat Cards
 
@@ -50,11 +50,11 @@ On a new store, the people who configure it see a checklist in place of the widg
 |------|----------------|------------|
 | Add a product | At least one product exists | `products.create` |
 | Create a collection | At least one collection exists | `collections.create` |
-| Set up shipping zones | At least one enabled zone exists | `system.settings` |
+| Set up shipping zones | An enabled zone has an enabled carrier that can quote: its API driver is configured, or it has an enabled shipping option in that zone | `system.settings` |
 | Set up payment methods | At least one enabled payment method exists | `system.settings` |
 | Configure taxes | At least one tax zone exists | `system.settings` |
 
-The seeders create an enabled cash on delivery payment method, so a fresh install starts at 1 of 5.
+The shipping step calls `canQuote($zone)` of `Shopper\Shipping\Services\CarrierRateService`, described in [Carrier Driver Integration](/3.x/carriers#carrier-driver-integration). The seeders create an enabled cash on delivery payment method, so a fresh install starts at 1 of 5.
 
 When the dashboard loads with every step complete, the guide saves the `setup_guide_done` setting and the widgets replace it. The guide does not come back after that. Its **Dismiss** button saves the same setting before the end, and answers with a 403 error to a user without access to the settings.
 

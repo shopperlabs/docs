@@ -63,6 +63,8 @@ Check only the events the receiving system uses: each event you add sends a mess
 | **order.cancelled** | An order is cancelled |
 | **order.shipped** | The shipping status of an order becomes Shipped |
 | **order.completed** | An order is completed |
+| **order.refunded** | An order is refunded, in part or in full. Each refund sends one |
+| **order.refund_failed** | The payment provider takes back a refund it had confirmed. The payment status follows the refunds that remain: Partially refunded, or Paid when none is left |
 | **shipment.created** | A package is created for an order |
 | **shipment.delivered** | A package is marked Delivered |
 | **shipment.delivery_failed** | A package is marked Delivery failed |
@@ -97,7 +99,7 @@ Succeeded deliveries leave the list after 7 days, the others after 90 days.
 
 ## Sending an Event Again
 
-Once the receiving system works again, you can send it the webhook's latest event a second time. Click the circular arrow (**Redeliver**) on the webhook's row. It queues the message at once, without asking for confirmation, and shows "The delivery has been queued again." The new delivery appears in the **Deliveries** window. A webhook that has not sent anything yet has no event to send again: Shopper shows "No delivery yet for this webhook." and queues nothing.
+Once the receiving system works again, you can send it the webhook's latest event a second time. Click the circular arrow (**Redeliver**) on the webhook's row, then click **Confirm** in the **Redeliver** window. Shopper queues the message and shows "The delivery has been queued again." The new delivery appears in the **Deliveries** window. A webhook that has not sent anything yet has no event to send again: Shopper shows "No delivery yet for this webhook." and queues nothing.
 
 **Redeliver** always sends the most recent event of the webhook, whatever its status. You cannot pick an older delivery.
 

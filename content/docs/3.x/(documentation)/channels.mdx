@@ -152,7 +152,7 @@ Channel::findBySlug('mobile-app')->update(['is_default' => true]);
 
 The previous default loses its flag without firing model events.
 
-The admin panel uses the default channel in two places: the Add product form selects it for every new product, and the settings page lists it first with its status toggle locked. The Store API does not read `is_default`. A request without a channel header falls back to the slug in `SHOPPER_API_DEFAULT_CHANNEL`, as described in [The Store API](#the-store-api).
+The admin panel uses the default channel in two places: the Add product form selects it for every new product, and the settings page lists it first with its status toggle locked. The Store API uses it for a request without a channel header, unless `SHOPPER_API_DEFAULT_CHANNEL` names another channel, as described in [The Store API](#the-store-api). A [product import](/3.x/import#sales-channels) attaches it to a new product whose `channels` cell is empty, and `Cart::create()` records it on a cart created without a `channel_id`.
 
 ## Creating Channels
 
@@ -301,7 +301,7 @@ $product->channels()->attach([
 ```
 
 <Warning>
-  Products created in code or through an import are attached to no channel. As soon as a Store API request resolves a channel, they disappear from its catalog. Attach them to their channels after you create them.
+  Products created in code are attached to no channel. The Store API resolves the default channel for a request without a channel header, so it lists them on no channel. Attach them to their channels after you create them. A [product import](/3.x/import#sales-channels) attaches a new product to the default channel when its `channels` cell is empty.
 </Warning>
 
 The `channel` scope of the product model keeps the products attached to one channel, or to any of several channels. It takes channel IDs:
@@ -357,13 +357,16 @@ curl https://example.com/store/products \
 The `Shopper\Http\Middleware\ResolveChannel` middleware runs on every route of the `shopper:store` and `shopper:store-auth` groups. It resolves the channel in this order:
 
 1. The enabled channel whose slug matches the header.
-2. When the header is missing, unknown, longer than 64 characters or names a disabled channel: the enabled channel whose slug is set in `SHOPPER_API_DEFAULT_CHANNEL`.
-3. Otherwise no channel. The request goes on without one and the API returns no error.
+2. When the header is missing, unknown, longer than 64 characters or names a disabled channel, and `SHOPPER_API_DEFAULT_CHANNEL` is set: the enabled channel with that slug. When the slug names a missing or disabled channel, the request has no channel, and the resolver does not try the default channel.
+3. When `SHOPPER_API_DEFAULT_CHANNEL` is empty: the [default channel](#default-channel), the enabled channel whose `is_default` is `true`.
+4. Otherwise no channel. The request goes on without one and the API returns no error.
 
-The channel filters the catalog and never refuses a request. Without a resolved channel, the catalog is not filtered: the API returns every published product, including products attached to no channel and products reserved for another channel.
+The installer creates the **Web Store** channel as the default, and Shopper keeps one default channel and keeps it enabled, so a request without a header gets the default channel on an installed store. Leave `SHOPPER_API_DEFAULT_CHANNEL` empty to follow the default channel set in the database, or set it when the requests without a header belong to another channel, such as a storefront that runs on its own channel.
+
+The channel filters the catalog and never refuses a request. A request has no channel only when `SHOPPER_API_DEFAULT_CHANNEL` names a missing or disabled channel, or when the store has no default channel. The catalog is then not filtered: the API returns every published product, including products attached to no channel and products reserved for another channel.
 
 <Warning>
-  Set `SHOPPER_API_DEFAULT_CHANNEL` before you open the Store API, for example to `web-store`. Without it, a client that omits the header sees the products of every channel.
+  A product attached to no channel is listed on no channel, the requests without a header included. A store upgraded from 2.x, or one that created products in code, attaches them to the default channel with `php artisan shopper:upgrade:assign-default-channel`, as described in [Store API Uses the Default Channel](/3.x/upgrade#store-api-uses-the-default-channel).
 </Warning>
 
 The settings live in `config/shopper/http.php`:
@@ -377,7 +380,7 @@ The settings live in `config/shopper/http.php`:
 ],
 ```
 
-The resolver caches each channel it finds for `cache_ttl` seconds, and forgets it when the channel is saved or deleted. Set `cache_ttl` to `0` to query the database on every request. Every response adds the header name to `Vary`, so a shared cache keeps one copy per channel.
+The resolver caches each channel it finds for `cache_ttl` seconds, the default channel included, and forgets it when a channel is saved or deleted. Set `cache_ttl` to `0` to query the database on every request. Every response adds the header name to `Vary`, so a shared cache keeps one copy per channel.
 
 ### What the Channel Changes
 
@@ -385,10 +388,14 @@ When a channel is resolved:
 
 - `GET /store/products` lists only the products attached to it, and `GET /store/products/{slug}` answers 404 for a product that is not.
 - The `products` include of categories, collections, brands and tags, the `relatedProducts` include of a product, and the `products_count` include of categories count only its products.
+- `GET /store/products/{slug}/reviews` answers 404 for a product that is not attached to it, and `GET /store/reviews` lists only the reviews of its products.
 - `POST /store/carts` records it on the new cart, and the order placed from that cart keeps it. The admin panel shows the channel on the orders list, where it can also filter by channel, on the order page, and on abandoned carts.
+- Login and registration with a `cart_id`, and `POST /store/carts/{cartId}/transfer`, merge the guest cart only into an open cart of the customer on the same channel. Without `cart_id`, the `meta.cart_id` of a login is the latest open cart of the customer on this channel.
 - The pricing context passed to the price resolver carries its ID in `Shopper\Core\Pricing\PricingContext::$channelId`. The default resolver ignores it; a custom one can set prices per channel, as described in [Pricing](/3.x/pricing).
 
-Categories, collections, brands and tags themselves are not filtered by channel, and neither are the review endpoints or `POST /store/carts/{cartId}/lines`: a cart accepts a product that is not attached to its channel.
+`POST /store/carts/{cartId}/lines` checks the product against the channel of the cart, and against the channel of the request when the cart has none. A product, or a variant of a product, that is not attached to that channel answers `422 purchasable_unavailable`.
+
+Categories, collections, brands and tags themselves are not filtered by channel.
 
 ### Reading the Channel in Your Own Endpoints
 
@@ -473,5 +480,7 @@ This entry of `config/shopper/http.php` makes the Store API use the resolver:
     // ...
 ],
 ```
+
+The `shopper:upgrade:assign-default-channel` command does not call a custom resolver: it attaches products to the channel of `SHOPPER_API_DEFAULT_CHANNEL`, or to the default channel. When your resolver returns other channels, attach the products to them yourself.
 
 The [Store API](/3.x/store-api#request-headers) overview lists the other request headers.

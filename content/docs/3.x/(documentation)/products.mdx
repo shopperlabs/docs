@@ -147,7 +147,7 @@ $product->channels;
 $product->channels()->attach($webStore->id);
 ```
 
-A product attached to no channel is hidden from the Store API as soon as a request resolves a channel. The [Channels](/3.x/channels#assigning-products-to-channels) page covers the assignment and its effect on the catalog.
+A product attached to no channel is hidden from the Store API, which uses the default channel for a request without a channel header. The [Channels](/3.x/channels#assigning-products-to-channels) page covers the assignment and its effect on the catalog.
 
 ### Variants
 
@@ -286,7 +286,7 @@ The following scopes back the filters of the Store API, and work the same in you
 | `collection(...)` | In one of these collections, if the collection is published |
 | `byBrand(...)` | Of one of these brands, if the brand is enabled |
 | `tag(...)` | With one of these tags |
-| `option(...)` | With an attribute value, or a variant option value, whose `key` or `value` matches |
+| `option(...)` | With a value of an enabled attribute whose `key` or `value` matches. Variant option values count only for a product without attribute values of its own, such as an imported one |
 | `availability($value = true)` | That can be bought now: in stock, on backorder or external. Pass `false` for the others |
 | `matching($term)` | Whose name, description or SKU contains the term, ignoring case |
 
@@ -701,7 +701,7 @@ $product->addMediaFromUrl('https://cdn.example.com/classic-t-shirt.jpg')
 A product created in code differs from one created in the admin panel in four ways:
 
 - `is_visible` is `false` unless you set it, and `published_at` takes the column default, the time the migration ran. Set both.
-- The product is attached to no channel unless you attach it, and disappears from a Store API catalog that resolves a channel.
+- The product is attached to no channel unless you attach it, and the Store API does not list it, even for a request without a channel header.
 - The slug stays `null` unless you pass one, and the Store API finds products by slug.
 - No `ProductCreated` event is dispatched. See [Events](#events).
 

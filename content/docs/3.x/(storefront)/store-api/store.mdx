@@ -136,7 +136,7 @@ The endpoint returns only the keys listed under `settings.expose` in `config/sho
   The shop logo, or `null`.
 
 <Field name="url" type="string">
-  Absolute URL of the image.
+  Absolute URL of the image. When the media disk gives a relative URL, the API prefixes it with `APP_URL`, never with the host of the request, since shared caches keep the response.
 </Field>
 
 </Field>
@@ -145,7 +145,7 @@ The endpoint returns only the keys listed under `settings.expose` in `config/sho
   The cover image of the shop, or `null`.
 
 <Field name="url" type="string">
-  Absolute URL of the image.
+  Absolute URL of the image. When the media disk gives a relative URL, the API prefixes it with `APP_URL`, never with the host of the request, since shared caches keep the response.
 </Field>
 
 </Field>

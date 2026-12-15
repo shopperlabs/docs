@@ -15,7 +15,7 @@ Upgrade the store to Shopper 2.12 first. From 2.10, `composer update` is enough;
 
 Shopper 2.12 already runs on the versions 3.0 requires for Laravel and Spatie Permission, so move the application to them while it is still on 2.12, one change at a time:
 
-- Laravel 12.68 or 13.27. Laravel 11 is no longer supported. See the [Laravel upgrade guide](https://laravel.com/docs/12.x/upgrade).
+- Laravel 12.71 or 13.40. Laravel 11 is no longer supported. See the [Laravel upgrade guide](https://laravel.com/docs/12.x/upgrade).
 - Spatie Permission 7. See the [Spatie Permission upgrade guide](https://spatie.be/docs/laravel-permission/v7/upgrading).
 
 Filament 5 and Livewire 4 come with Shopper 3.0. If your application uses them outside Shopper, read the [Filament 5](https://filamentphp.com/docs/5.x/upgrade-guide) and [Livewire 4](https://livewire.laravel.com/docs/4.x/upgrading) upgrade guides as well. PHP 8.3 stays the minimum. The full list is on the [Requirements](/3.x/requirements) page.
@@ -56,19 +56,18 @@ Run the command on your local copy:
 php artisan shopper:upgrade
 ```
 
-The command asks for confirmation, then runs seven steps in order:
+The command asks for confirmation, then runs six steps in order:
 
 | Step | Command | What it does |
 |------|---------|--------------|
 | 1 | `migrate --force` | Runs the 3.0 migrations. |
 | 2 | `shopper:upgrade:rector` | Renames the moved classes and namespaces in your code. |
-| 3 | `shopper:upgrade:permissions --force` | Renames the admin permissions to dot notation. See [Permissions](#permissions-use-dot-notation). |
-| 4 | `shopper:upgrade:fix-zero-decimal-currencies --force` | Divides by 100 the amounts in zero-decimal currencies. See [Zero-Decimal Amounts](#zero-decimal-amounts). |
-| 5 | `shopper:stock:reconcile --fix` | Rewrites the stock snapshot from the inventory ledger. See [Reconciling Stock Levels](/3.x/locations#reconciling-stock-levels). |
-| 6 | `shopper:link --force` | Recreates the storage link and links the panel assets at `public/vendor/shopper`. |
-| 7 | `shopper:files:secure` | Moves the files of virtual products to the private disk. See [Downloadable Files](/3.x/products#downloadable-files). |
+| 3 | `shopper:upgrade:permissions --force` | Renames the admin permissions to dot notation and gives the new `campaigns.*` permissions to the roles that manage discounts. See [Permissions](#permissions-use-dot-notation). |
+| 4 | `shopper:stock:reconcile --fix` | Rewrites the stock snapshot from the inventory ledger. See [Reconciling Stock Levels](/3.x/locations#reconciling-stock-levels). |
+| 5 | `shopper:link --force` | Recreates the storage link and links the panel assets at `public/vendor/shopper`. |
+| 6 | `shopper:files:secure` | Moves the files of virtual products to the private disk. See [Downloadable Files](/3.x/products#downloadable-files). |
 
-When it finishes, the command lists the carrier packages your 2.x config or `.env` enabled and that are not installed yet, with the `composer require` line to run.
+When it finishes, the command lists the carrier packages your 2.x config or `.env` enabled and that are not installed yet, with the `composer require` line to run. It also counts the products attached to no sales channel, which the Store API no longer lists, as explained in [Store API Uses the Default Channel](#store-api-uses-the-default-channel), and warns when the store uses HTG or a three-decimal currency whose amounts were not converted yet, as explained in [HTG and Three-Decimal Amounts](#htg-and-three-decimal-amounts).
 
 Rector scans `app` by default. If your code lives in other directories as well, list them, separated by commas:
 
@@ -78,10 +77,10 @@ php artisan shopper:upgrade --path=app,src
 
 In a CI job or any run without a terminal, the confirmation answers no and the command stops. Pass `--force` to run every step without asking.
 
-Run the command once. Step 4 passes `--force`, which skips the check that the zero-decimal fix already ran: on a store that sells in a zero-decimal currency, a second run divides those amounts by 100 again, then stops with an error before steps 5 to 7. If a run stops partway, run the remaining steps one by one with their own commands from the table.
+If a run stops partway, run the remaining steps one by one with their own commands from the table.
 
 <Warning>
-The zero-decimal step expects the amounts Shopper wrote before 2.7, multiplied by 100. A store that already ran `shopper:fix-zero-decimal-currencies` under 2.x, or that started on 2.7 or later, holds whole units: on such a store, do not run `shopper:upgrade`. Run the other steps one by one, as in [Upgrading Production](#upgrading-production), and leave out the zero-decimal step.
+The command leaves stored amounts as they are. A store that sells in a zero-decimal currency, such as XAF or JPY, checks whether it needs the separate fix described in [Zero-Decimal Amounts](#zero-decimal-amounts). A store that sells in HTG or in a three-decimal currency, such as KWD, checks whether it needs the conversion described in [HTG and Three-Decimal Amounts](#htg-and-three-decimal-amounts).
 </Warning>
 
 Review the Rector changes with `git diff`, then work through the [High Impact Changes](#high-impact-changes) the command does not apply: published config files, permission checks in your code and the scheduler. Let Boost add the [upgrade skills](/3.x/ai-tools#upgrade-skills) if a coding agent works on the upgrade with you, and run your test suite.
@@ -94,22 +93,25 @@ The Rector step changed your code, and you commit that code. The other steps cha
 php artisan down
 php artisan migrate --force
 php artisan shopper:upgrade:permissions --force
-php artisan permission:cache-reset
 php artisan shopper:stock:reconcile --fix
 php artisan shopper:link --force
 php artisan shopper:files:secure
 php artisan up
 ```
 
-Add `php artisan shopper:upgrade:fix-zero-decimal-currencies --force` after the permissions only when the production store still holds amounts multiplied by 100, as explained in [Zero-Decimal Amounts](#zero-decimal-amounts).
+Add `php artisan shopper:upgrade:fix-zero-decimal-currencies --force` after the permissions only when the production store still holds amounts multiplied by 100, or ran the fix under 2.x or on a 3.0 RC, as explained in [Zero-Decimal Amounts](#zero-decimal-amounts). Run it with `--dry-run` on production first to read the discounts and rules it lists: with `--force`, it does not stop for them.
 
-The `shopper:upgrade:permissions` and `shopper:upgrade:fix-zero-decimal-currencies` commands come from `shopper/upgrade`. A deploy that runs `composer install --no-dev` does not install it, so for the release that ships 3.0, move the package from `require-dev` to `require`:
+Add `php artisan shopper:upgrade:convert-currency-minor-units --force` after the permissions, and after the zero-decimal fix when you run both, only when the production store holds amounts in HTG or in a three-decimal currency written before 3.0, as explained in [HTG and Three-Decimal Amounts](#htg-and-three-decimal-amounts). Run it with `--dry-run` on production first to read the rows it would multiply.
+
+Add `php artisan shopper:upgrade:assign-default-channel --force` after the migrations when production has products attached to no sales channel, as explained in [Store API Uses the Default Channel](#store-api-uses-the-default-channel). Production holds its own products, so a local run that found none does not tell you about production.
+
+The `shopper:upgrade:permissions`, `shopper:upgrade:fix-zero-decimal-currencies`, `shopper:upgrade:convert-currency-minor-units` and `shopper:upgrade:assign-default-channel` commands come from `shopper/upgrade`. A deploy that runs `composer install --no-dev` does not install it, so for the release that ships 3.0, move the package from `require-dev` to `require`:
 
 ```bash
 composer require shopper/upgrade:^3.0
 ```
 
-Some 3.0 migrations rewrite whole tables: the `public_id` columns get a ULID on every row, the stock levels are built from the inventory history, and `old_quantity` is recomputed on every inventory history row. On a large catalog or order history, they take minutes rather than seconds, so plan the maintenance window from the time they took on your staging copy.
+Some 3.0 migrations rewrite whole tables: the `public_id` columns get a ULID on every row, the stock levels are built from the inventory history, `old_quantity` is recomputed on every inventory history row, `shipping_carrier_id` adds an indexed foreign key to `orders`, which MySQL applies by rebuilding the table, and the carrier, the service and the missing shipping price are copied to every order that has a carrier option, in two statements. On a large catalog or order history, they take minutes rather than seconds and block writes to the tables they change until they finish, so plan the maintenance window from the time they took on your staging copy.
 
 Once production runs 3.0, remove the package:
 
@@ -150,9 +152,9 @@ The resources keep their names, except `product_variants`, which becomes `produc
 | `access_setting` | `system.settings` |
 | `view_users` | `system.users` |
 
-The order detail page and the shipment slide-overs check `orders.read`, renamed from `read_orders`. Spatie keeps the 2.x names in its cache: clear it after the rename with `php artisan permission:cache-reset`.
+The order detail page and the shipment slide-overs check `orders.read`, renamed from `read_orders`. The upgrade command clears Spatie's permission cache after the rename, so the new names apply at once.
 
-The `campaigns` resource is new and the rename does not create its permissions. Generate them and give them to the administrator role, as shown in [Generating Permissions](/3.x/acl#generating-permissions). The [ACL page](/3.x/acl#upgrading-from-2x) details the rename.
+The `campaigns` resource is new. The upgrade command creates its permissions and gives each one to the roles that hold the matching `discounts.*` permission, so a role with `discounts.edit` gets `campaigns.edit`. The [ACL page](/3.x/acl#upgrading-from-2x) details the rename.
 
 ### Published Config Files
 
@@ -245,7 +247,7 @@ Shopper 2.x scheduled no command. Shopper 3.0 schedules several: reclaiming unpa
 
 *Affects stores that use UPS, FedEx or USPS.*
 
-Each carrier is now its own package with its own config file, like Stripe. Without the package, the carrier disappears from the shipping settings and `Shipping::driver('ups')` throws an exception. Install the carriers you use:
+Each carrier is now its own package with its own config file, like Stripe. Without the package, `Shipping::driver('ups')` throws an exception, and the carrier stays in the shipping settings with its code in an orange badge, quoted from its shipping options without live rates, as described in [Failing Carriers](/3.x/carriers#failing-carriers). Install the carriers you use:
 
 ```bash
 composer require shopper/ups shopper/fedex shopper/usps
@@ -271,50 +273,98 @@ Rector renames the driver classes, from `Shopper\Shipping\Drivers\UpsDriver` to 
 
 *Affects stores that sell in a zero-decimal currency, such as XAF or JPY.*
 
-Before 2.7, Shopper multiplied every amount by 100, zero-decimal currencies included. Step 4 of the upgrade divides those amounts by 100. It is right only for a store that still holds them: one that started before 2.7 and never ran `shopper:fix-zero-decimal-currencies`. On any other store, leave the step out, as the [warning above](#running-the-upgrade) explains. Preview what the command would change:
+Before 2.7, Shopper multiplied every amount by 100, zero-decimal currencies included. `shopper:upgrade` does not touch these amounts: the fix is a separate command, for a store whose zero-decimal amounts were all written before 2.7 and never fixed, and for a store that already ran it under 2.x or on a 3.0 RC. A first run divides every amount in a zero-decimal currency by 100 and cannot tell a wrong row from a right one, so check an amount you know first: a 10,000 XAF price stored as `1000000` needs the fix, stored as `10000` does not. HTG is no longer a zero-decimal currency, so the command leaves its amounts as they are: [HTG and Three-Decimal Amounts](#htg-and-three-decimal-amounts) covers them.
+
+Leave the command out on a store created on 2.7 or later, where every amount is already right. Leave it out as well on a store that never ran the fix and wrote amounts after moving to 2.7, by editing prices or taking orders: its old and new rows are mixed and the right ones would be divided too, so correct the old rows by hand. A store that already ran the fix runs it once more, as described below.
+
+Back up the database, then preview what the command would change. The dry run works while the store is online:
 
 ```bash
 php artisan shopper:upgrade:fix-zero-decimal-currencies --dry-run
 ```
 
-See [Data From Shopper 2.x](/3.x/money#data-from-shopper-2x) for the tables it changes.
+The run that changes data requires maintenance mode, so that no amount is written while the command divides the rows. Put the store in maintenance mode, run the command without `--dry-run` and confirm, then bring the store back up:
 
-### Zone Relations
+```bash
+php artisan down
+php artisan shopper:upgrade:fix-zero-decimal-currencies
+php artisan up
+```
+
+The command records the `zero_decimal_fix_applied` and `zero_decimal_fix_complement_applied` settings with the date of the run, and refuses to run once both exist, even with `--force`, which only skips the confirmation. See [Data From Shopper 2.x](/3.x/money#data-from-shopper-2x) for the tables it changes.
+
+A store that ran the fix under 2.x, with `shopper:fix-zero-decimal-currencies`, or on a 3.0 RC holds the `zero_decimal_fix_applied` setting with the date of that run. Those runs skipped some rows, so run the command once more: it reads that date and only divides rows written before it. These are the tax lines of the items of orders placed before that date in a zero-decimal currency, when those lines do not add up to the item `tax_amount`. When the store default currency is a zero-decimal one, they also include the fixed-amount discounts with neither a zone nor a campaign created before that date, and the `product_price` and `compare_at_price` collection rules neither created nor edited since. On `--dry-run`, and before it asks for confirmation, the command lists these discounts and rules with their current value and the value after the run. The run divides every listed row. A discount marked `yes` under **Updated after** was used or edited since the first run: if someone already corrected its value by hand, set it again in the admin after the run. The command then records `zero_decimal_fix_complement_applied` and `zero_decimal_fix_complement_skipped_htg`, which tells the HTG conversion that this run left the HTG rows out. If `zero_decimal_fix_applied` holds no date, the command stops with an error: set it to the date of the first run, or delete it if the fix never ran.
+
+### HTG and Three-Decimal Amounts
 
 **Likelihood of Impact: High**
 
-*Affects every store with zones.*
+*Affects stores that sell in HTG or in a three-decimal currency: BHD, JOD, KWD, LYD, OMR or TND.*
 
-The `zone_has_relations` table links each zone to its countries, carriers and payment methods. 2.x stored the class name of each linked model in `zonable_type`, such as `Shopper\Core\Models\Country`. 3.0 adds `country`, `carrier` and `payment_method` to the morph map and looks for these names, and no 3.0 migration rewrites the existing rows. Until they are rewritten, `$zone->countries`, `$zone->carriers` and `$zone->paymentMethods` come back empty: every zone loses its countries, carriers and payment methods.
+Shopper 3.0 stores HTG in cents and the three-decimal currencies in thousandths, the units payment providers such as Stripe read, as described in [Three-Decimal Currencies](/3.x/money#three-decimal-currencies). Before 3.0, Shopper stored the three-decimal currencies in cents, and from 2.7 it stored HTG in whole units. `shopper:upgrade` does not convert these amounts: when the store uses one of these currencies, it prints a warning. The conversion is a separate command that multiplies HTG amounts by 100 and the other amounts by 10, and it cannot tell an old row from a new one. A discount is converted in the currency it is charged in: the currency of its zone, else of its campaign, else the store default currency.
 
-Create a migration in your application, so production gets the same change when it runs `migrate --force`:
+Run it only on a store that wrote amounts in one of these currencies before 3.0. Leave it out on a store created on 3.0 or later, where every amount is already in the new unit, and on a store that wrote amounts in the new unit after the upgrade: its old and new rows are mixed, so correct the old rows by hand.
+
+Check an amount you know in each currency the store uses. A 500 HTG price stored as `500` needs the conversion, stored as `50000` does not. HTG amounts written before 2.7 still hold cents, unless the zero-decimal fix divided them under 2.x or on a 3.0 RC. A 5.25 KWD price stored as `525` needs the conversion, stored as `5250` does not. When one currency needs it and another does not, leave the command out: it converts all of them.
+
+The command converts the Shopper tables and the tables that add-ons register. `shopper/upgrade` refuses Price lists 1.0.2 or older and POS 1.0.0 or older, which do not convert their amounts, so update the add-ons the store uses in the same command:
 
 ```bash
-php artisan make:migration rename_shopper_zone_relation_types
+composer update shopper/upgrade shopper/pricelist shopper/pos -W
 ```
 
-Rewrite the rows in its `up()` method:
+A store that already ran the conversion on 3.0.0-rc.11 or rc.12 with Price lists or POS installed kept their amounts in the old unit, and the command does not run twice: correct those rows by hand.
 
-```php
-use Illuminate\Support\Facades\DB;
+The command does not know the tables of your application. When it stores amounts in its own tables, such as gift cards or wallets, register each table in the `boot()` method of a service provider before the dry run, with its amount columns and a scope that keeps the rows in the given currency codes. You remove `shopper/upgrade` once production runs 3.0, so check that the class exists:
 
-public function up(): void
+```php title="app/Providers/AppServiceProvider.php"
+use Illuminate\Database\Query\Builder;
+use Shopper\Upgrade\Console\ConvertCurrencyMinorUnits;
+
+public function boot(): void
 {
-    $types = [
-        'Shopper\Core\Models\Country' => 'country',
-        'Shopper\Core\Models\Carrier' => 'carrier',
-        'Shopper\Core\Models\PaymentMethod' => 'payment_method',
-    ];
-
-    foreach ($types as $class => $alias) {
-        DB::table(shopper_table('zone_has_relations'))
-            ->where('zonable_type', $class)
-            ->update(['zonable_type' => $alias]);
+    if (class_exists(ConvertCurrencyMinorUnits::class)) {
+        ConvertCurrencyMinorUnits::add(
+            'gift_cards',
+            ['balance'],
+            fn (Builder $query, array $codes): Builder => $query->whereIn('currency_code', $codes),
+        );
     }
 }
 ```
 
-The collections linked to a zone keep working: 2.x already stored them as `collection`.
+A column that does not hold a plain amount, such as amounts per currency inside a JSON column, takes a fourth argument: a closure that receives the value of each row in the scope, the factor and the converted currency codes, and returns the converted value. The command converts the registered tables in the same transaction as the Shopper tables.
+
+Back up the database, then preview the rows the command would multiply. The dry run works while the store is online:
+
+```bash
+php artisan shopper:upgrade:convert-currency-minor-units --dry-run
+```
+
+The command lists each table with its currencies, its factor and its number of rows. When a multiplied amount would exceed the integer limit of its column, it stops without changing anything and lists those tables: lower those amounts or widen the columns first.
+
+No amount may be written between the deploy of 3.0 and the end of the conversion: the new code writes the new unit, the old code the old one, and the command cannot tell them apart. Put the store in maintenance mode before you deploy, run the migrations, run the command without `--dry-run` and confirm, then bring the store back up:
+
+```bash
+php artisan down
+php artisan migrate --force
+php artisan shopper:upgrade:convert-currency-minor-units
+php artisan up
+```
+
+The command refuses to change data while the store is online. It records the `currency_minor_units_converted` setting with the date of the run, and refuses to run again once that setting exists, even with `--force`, which only skips the confirmation: a second run would multiply the amounts again, so never delete that setting.
+
+The dashboard caches its revenue and statistics per currency for up to 30 minutes, as described in [Dashboard](/3.x/dashboard#caching). Clear the cache after the conversion so that it shows the new amounts:
+
+```bash
+php artisan cache:clear
+```
+
+Custom code and storefronts that divide or multiply amounts by 100, or that treat HTG as a zero-decimal currency, use `10 ** currency_decimals($currency)` in PHP and `currencyDecimals()` from `@shopperlabs/shopper-types` in TypeScript, as shown in [Converting Input](/3.x/money#converting-input) and [Formatting in JavaScript](/3.x/money#formatting-in-javascript).
+
+Payments captured before the conversion were sent to the provider in the old unit: Stripe charged 100 times less for HTG, and 10 times less for the three-decimal currencies. After the conversion, their stored amount is the converted one, so a refund on such a payment can exceed what the provider captured. Check those payments in the provider dashboard before you refund them. Stripe also charges BHD, JOD, KWD, OMR and TND only on accounts based in the United Arab Emirates, and does not support LYD.
+
+A store that ran the zero-decimal fix under 2.x or on a 3.0 RC treated HTG as a zero-decimal currency, and that run skipped some HTG rows written before it: the tax lines of order items and, when HTG is the store default currency, the fixed-amount discounts with neither a zone nor a campaign and the price collection rules. Those rows still hold cents, and the command leaves them out, unless a complement run of the fix on a 3.0 RC already divided them. A fixed-amount HTG discount with neither a zone nor a campaign that someone corrected by hand after the first run is left out with them: set its value again in the admin after the conversion.
 
 ## Medium Impact Changes
 
@@ -349,7 +399,7 @@ A custom product edit screen moves from Livewire form components to pages regist
 
 | Contract | Added in 3.0 |
 |----------|--------------|
-| `Shopper\Core\Models\Contracts\Order` | `canTransitionTo(OrderStatus $status): bool`, `transitionTo(OrderStatus $status): void`, `canTransitionPaymentTo(PaymentStatus $status): bool`, `transitionPaymentTo(PaymentStatus $status): void`, `allowsDownloads(): bool`, `promotions(): HasMany`, `taxLines(): MorphMany` |
+| `Shopper\Core\Models\Contracts\Order` | `canTransitionTo(OrderStatus $status): bool`, `transitionTo(OrderStatus $status): void`, `canTransitionPaymentTo(PaymentStatus $status): bool`, `transitionPaymentTo(PaymentStatus $status): void`, `allowsDownloads(): bool`, `releasesPromotions(): bool`, `promotions(): HasMany`, `shippingCarrier(): BelongsTo`, `taxLines(): MorphMany` |
 | `Shopper\Core\Models\Contracts\Category` | `enabledSubtreeIds(): Illuminate\Support\Collection` |
 | `Shopper\Core\Contracts\Priceable` | `resolvePrice(?PricingContext $context = null): ?ResolvedPrice` |
 | `Shopper\Payment\Contracts\PaymentDriver` | `mode(): ?PaymentMode`, `supportsRetrieval(): bool` |
@@ -399,6 +449,36 @@ Product::query()->channel($mobileApp->id)->get(); // [!code ++]
 
 See [Filter by Channel](/3.x/products#filter-by-channel).
 
+### Store API Uses the Default Channel
+
+**Likelihood of Impact: Medium**
+
+*Affects stores with products attached to no sales channel, and storefronts that call the Store API without the `X-Shopper-Channel` header.*
+
+A Store API request without the `X-Shopper-Channel` header uses the channel named in `SHOPPER_API_DEFAULT_CHANNEL`, or the default channel when that variable is empty, and the catalog lists only the products of that channel. The 3.0 release candidates listed every published product for such a request when that variable was empty. A product attached to no channel, such as one created in code without `channels()->attach()`, is no longer listed, and adding it to a cart answers `422 purchasable_unavailable`.
+
+When the store has such products, `shopper:upgrade` prints their count once its steps are done. This command attaches them to the default channel:
+
+```bash
+php artisan shopper:upgrade:assign-default-channel
+```
+
+The command asks for confirmation, then attaches every product of no channel, deleted products included, to the channel of `SHOPPER_API_DEFAULT_CHANNEL`, or to the default channel when that variable is empty. It never touches a product that already has a channel, so running it again only picks up the products created since without one. It stops with an error when that channel does not exist or is disabled. Pass `--force` to skip the confirmation, in a deploy script for instance.
+
+The command does not call a [custom channel resolver](/3.x/channels#the-store-api): when yours returns other channels, attach the products to them yourself.
+
+The channel of the request also scopes the rest of the Store API: the review endpoints show only the reviews of products sold on the channel, a cart line accepts only a product of the cart's channel, and signing in merges the guest cart only into an open cart on the same channel. `Cart::create()` records the default channel on a cart created without a `channel_id`. See [What the Channel Changes](/3.x/channels#what-the-channel-changes).
+
+### Included Products Are Capped
+
+**Likelihood of Impact: Medium**
+
+*Affects storefronts that read the products of a category, a brand, a collection or a tag, or the related products of a product, through `include`.*
+
+`include=products` on categories, brands, collections and tags, and `include=relatedProducts` on a product, return at most `pagination.max_per_page` products for each resource (100 by default, in `config/shopper/api.php`), ordered by product ID. The 3.0 release candidates returned every product. When products were left out, the relationship carries `"meta": {"truncated": true, "limit": 100}` next to its `data`, as described in [Includes](/3.x/store-api/json-api#includes).
+
+A page that shows every product of a category, a brand, a collection or a tag reads [`/store/products`](/3.x/store-api/catalog#listing-products) with `filter[category]`, `filter[brand]`, `filter[collection]` or `filter[tag]` and the pagination parameters. A replacement resource that overrides `relationshipLimits()` keeps the limits of its parent class, as shown in [Replacing a Resource](/3.x/store-api/json-api#replacing-a-resource).
+
 ### Cart Coupons
 
 **Likelihood of Impact: Medium**
@@ -412,6 +492,16 @@ Cart::removeCoupon($cart); // [!code --]
 Cart::removeCoupon($cart, 'SUMMER10'); // [!code ++]
 ```
 
+### Minimum Purchase Amounts From Before 2.7
+
+**Likelihood of Impact: Medium**
+
+*Affects stores in a currency with decimals, such as USD or EUR, that created a discount with a minimum purchase amount before 2.7.*
+
+Before 2.7, the discount form saved the minimum purchase amount as typed: `50` for a $50 minimum. Since 2.7, Shopper reads it in cents, so that discount applies from $0.50 and its edit page shows 0.50. No command fixes these values: nothing in the database tells a minimum saved before 2.7 from one saved later or already corrected by hand.
+
+Open each discount under **Promotions**. Where the minimum purchase amount is 100 times too low, enter the amount you meant and save. The minimum stays editable after the discount has been used. A store in a zero-decimal currency, such as XAF or JPY, has nothing to do: Shopper reads the value it typed.
+
 ### Cart Exceptions
 
 **Likelihood of Impact: Medium**
@@ -420,7 +510,7 @@ Cart::removeCoupon($cart, 'SUMMER10'); // [!code ++]
 
 `Cart::add()` throws `MissingPriceException` for a product without a price in the cart currency, where 2.x added the line at 0. Adding a product already in the cart with other metadata throws `CartLineMetadataConflictException`, and a quantity the [quantity rules](/3.x/pricing#quantity-rules) refuse throws `QuantityRuleViolationException`. Converting the cart to an order throws `PriceChangedException` when a unit price went up and `PromotionUnavailableException` when the terms of an applied promotion no longer hold. These exceptions extend `RuntimeException` and share no base class: catch each one where your storefront shows an error. See [Adding Items](/3.x/cart#adding-items) and [Order Conversion](/3.x/cart#order-conversion).
 
-When a customer signs in, `associate()` merges the guest cart into the customer's open cart, where 2.x gave the guest cart to the customer and left the other cart aside. See [Associating Cart on Login](/3.x/cart#associating-cart-on-login).
+When a customer signs in, `associate()` merges the guest cart into the customer's open cart on the same channel, where 2.x gave the guest cart to the customer and left the other cart aside. See [Associating Cart on Login](/3.x/cart#associating-cart-on-login).
 
 ### Order Numbers
 
@@ -444,6 +534,34 @@ See [Order Number Generation](/3.x/orders#order-number-generation), and the `sta
 *Affects stores with orders that stay pending for more than a day.*
 
 A pending order whose online payment never lands is cancelled after 24 hours and its stock is released. Offline payments are never reclaimed. Set `reclaim_pending_after_hours` in `config/shopper/orders.php` to change the delay, or to `null` to turn it off. See [Reclaiming Pending Orders](/3.x/orders#reclaiming-pending-orders).
+
+### Cancelling and Archiving Orders Release Stock and Payment
+
+**Likelihood of Impact: Medium**
+
+*Affects stores whose staff cancel or archive orders, and code that cancels or archives orders or listens to `OrderCancelled` or `OrderArchived`.*
+
+In 2.x, Cancel Order and Archive in the admin panel changed the order status only, and no listener put the stock back. In 3.x, Cancel Order releases a payment not collected yet at the provider, voiding a card authorization, and puts the stock of the items not shipped yet back on sale. Shipped items keep theirs. Archive cancels an order that can still be cancelled first, which dispatches `OrderCancelled` and sends the `order.cancelled` webhook. Otherwise it releases a payment not collected yet, and `OrderArchived` puts the stock back too. Stop adjusting stock by hand after a cancel or an archive. Code that cancels or archives orders can call `Shopper\Core\Actions\CancelOrderAction` and `Shopper\Core\Actions\ArchiveOrderAction`, described in [Order Status Flow](/3.x/orders#order-status-flow).
+
+### Order Events Come From Status Transitions
+
+**Likelihood of Impact: Medium**
+
+*Affects code that moves orders with `transitionTo()` or `transitionPaymentTo()` and dispatches the order events itself.*
+
+In 2.x, the admin panel dispatched `OrderCancelled`, `OrderPaid`, `OrderCompleted` and `OrderArchived` after it changed the status of an order. In 3.0, the transitions dispatch them: `transitionTo()` dispatches `OrderCompleted`, `OrderCancelled` and `OrderArchived`, and `transitionPaymentTo()` dispatches `OrderPaid` and the new `OrderRefunded`. The 3.0 release candidates dispatched only `OrderPaid` from a transition. Remove the event your code dispatches after one of these methods, or your listeners and the webhooks receive it twice:
+
+```php
+use Shopper\Core\Enum\OrderStatus;
+use Shopper\Core\Events\Orders\OrderCompleted;
+
+$order->transitionTo(OrderStatus::Completed);
+event(new OrderCompleted($order)); // [!code --]
+```
+
+2.x code that updates the `status` column and dispatches the event itself keeps working: `update()` dispatches nothing. Drop the `event()` call when you move it to `transitionTo()`.
+
+Two order events are new: `OrderRefunded`, dispatched for each refund that moves the payment status to Partially refunded or Refunded, and `OrderRefundFailed`, dispatched when the provider takes back a refund it had confirmed, whether or not the payment status changes. See [Payment Events](/3.x/events#payment-events).
 
 ### Stock History Records the Stock Before Each Movement
 
@@ -474,6 +592,23 @@ Catch the exception where your code captures or refunds a payment.
 
 The manual driver now refunds: `refundPayment()` returns a successful result with a `manual_` reference and moves no money, where 2.x threw a `PaymentException`. `getLatestReference()` skips refund transactions, so it returns the reference of the capture or authorization even after a refund.
 
+### Order Refunds Are Recorded
+
+**Likelihood of Impact: Medium**
+
+*Affects code that reads `$order->refund` or creates `OrderRefund` records, and custom Order models that implement the contract themselves.*
+
+2.x wrote no `OrderRefund` record, and an order had one through `refund()`. In 3.0, `PaymentProcessingService` writes one record for each refund and keeps its status in step with the refund transaction, as described in [Order Refunds](/3.x/payments#order-refunds). The `refund(): HasOne` relationship of the order becomes `refunds(): HasMany`, on the model and on `Shopper\Core\Models\Contracts\Order`:
+
+```php
+use Shopper\Core\Enum\OrderRefundStatus;
+
+$order->refund?->amount; // [!code --]
+$order->refunds->where('status', OrderRefundStatus::Refunded)->sum('amount'); // [!code ++]
+```
+
+Remove the code that created an `OrderRefund` after a refund, or each refund gets two records. A custom Order model that implements the contract without extending Shopper's model renames its method to `refunds()` and returns `$this->hasMany(OrderRefund::class)`. A 3.0 migration adds `order_refund_id` to `sh_payment_transactions`; it creates no record for the refunds made before the upgrade. The `shopper-upgrade-contracts` [upgrade skill](/3.x/ai-tools#upgrade-skills) covers this change.
+
 ### Shipping Is Taxed
 
 **Likelihood of Impact: Medium**
@@ -483,6 +618,8 @@ The manual driver now refunds: `refundPayment()` returns a successful result wit
 2.x added the shipping amount to the cart total without tax. 3.0 taxes it at the default rate of the zone of the shipping address and stores the result in the new `cart_shipping_tax_lines` table, which the order copies as its own tax lines, read with `$order->taxLines`. In a tax-exclusive zone, the total of a cart with shipping rises by that tax. In a tax-inclusive zone, the total does not change, and `tax_total`, then the order's `tax_amount`, include the tax the shipping amount contains. Carts get the new totals at their next calculation; orders placed before the upgrade keep theirs.
 
 To keep shipping untaxed with the system provider, attach a `shipping` rule to a 0% rate in each zone, as [Rule Reference Types](/3.x/taxes#rule-reference-types) shows. A [custom tax provider](/3.x/taxes#custom-tax-providers) now also receives a `Shopper\Core\Taxes\ShippingTaxableItem` for the shipping amount, with no product type, no product ID and no categories: return an empty array for it to leave shipping untaxed.
+
+The `taxLines()` relation of `OrderShipping` is removed. 2.x wrote no tax lines on a shipment, and 3.0 keeps the tax on shipping on the order: read `$order->taxLines` instead.
 
 ### Stripe Webhooks
 
@@ -535,6 +672,23 @@ CarrierOption::query()->find($rate->serviceCode); // [!code --]
 CarrierOption::query()->where('public_id', $rate->serviceCode)->first(); // [!code ++]
 ```
 
+### Carrier Code of Live Rates
+
+**Likelihood of Impact: Medium**
+
+*Affects code that reads `carrierCode` from a live rate, or builds a shipping option ID by hand.*
+
+A live rate holds the slug of its carrier in `carrierCode`, or the carrier's name when it has no slug, where 2.x held the code of the driver, such as `ups`. Find the carrier of a rate by its slug:
+
+```php
+Carrier::query()->where('driver', $rate->carrierCode)->first(); // [!code --]
+Carrier::findBySlug($rate->carrierCode); // [!code ++]
+```
+
+The shipping option ID, `{carrier_code}:{service_code}`, starts with that slug too: send back the `id` that `GET /store/carts/{cartId}/shipping-options` returns instead of building `ups:03` yourself. A cart whose live rate ID changed answers `422` with the `shipping_option_unavailable` code at checkout until the customer picks the shipping again.
+
+Orders keep the chosen carrier and service in three new columns, `shipping_carrier_id`, `shipping_service_code` and `shipping_service_name`, read through `shippingCarrier()`. A migration fills them on the orders placed before the upgrade that have a carrier option in `shipping_option_id`: the carrier of that option, its public ID as the service code and its name as the service name. The same migration copies the current price of that option into `shipping_amount` when the order has none, which is the case of every order placed on 2.x: the column is new in 3.x. That price is the one the 2.x admin panel showed, so it differs from what the customer paid when the option price changed after the order. An order with no carrier option keeps `null`. The admin panel reads the carrier, the service and the shipping price from these columns only, no longer from `shippingOption`, so it shows the same ones as the Store API and the webhooks, which send them as `shipping_carrier_name`, `shipping_service_name` and `shipping_amount`, along with `shipping_tax_total`, the tax on shipping. On a store with [zero-decimal amounts](#zero-decimal-amounts) to fix, `shopper:upgrade:fix-zero-decimal-currencies` divides the copied price too, as described in [Data From Shopper 2.x](/3.x/money#data-from-shopper-2x). The admin panel no longer deletes a carrier that has orders, and renaming a carrier keeps its slug. See [Working with Orders](/3.x/carriers#working-with-orders).
+
 ### Search Through Scout
 
 **Likelihood of Impact: Medium**
@@ -582,6 +736,12 @@ The `shopper.settings.index` route goes with the `Index` page: link to `shopper.
 
 ## Low Impact Changes
 
+### Partially Refunded Orders Count as Paid
+
+**Likelihood of Impact: Low**
+
+`$order->isPaid()` returns `true` for the Paid and Partially refunded payment statuses, where 2.x returned `true` for Paid only. Code that used `isPaid()` to detect a refund reads `$order->payment_status` instead.
+
 ### Renamed Zero-Decimal Command
 
 **Likelihood of Impact: Low**
@@ -593,6 +753,14 @@ The `shopper.settings.index` route goes with the `Index` page: link to `shopper.
 **Likelihood of Impact: Low**
 
 `Shopper\Core\Enum\DiscountStatus` gains the `Inapplicable` case. A `match` on the enum without a `default` arm needs it.
+
+### Combinable Tax Rates
+
+**Likelihood of Impact: Low**
+
+*Affects stores with a province tax zone whose rate has Combinable turned on.*
+
+2.x stored the `is_combinable` flag of a tax rate and showed it in the admin panel, but charged the province rate alone. 3.0 adds the rate of the country zone of the same country to a combinable rate of a province zone, as [Combinable Rates](/3.x/taxes#combinable-rates) describes, so a cart shipped to that province gets a second tax line. Turn the flag off on the province rates that already include the national tax. Carts get the new taxes at their next calculation; orders placed before the upgrade keep theirs.
 
 ### Published Scope Compares the Time
 
@@ -606,11 +774,53 @@ The `publish` scope of products compares `published_at` with the current time, w
 
 The 3.0 migrations remove duplicate rows before adding unique indexes: a product or customer attached twice to the same discount, several prices for the same product or variant in the same currency (the newest row stays), and several lines for the same product in one cart (merged into one line with the total quantity). Order numbers that appear twice are renamed, as in [Order Numbers](#order-numbers).
 
+### Zone Relations
+
+**Likelihood of Impact: Low**
+
+*Affects code that queries the `zone_has_relations` table directly.*
+
+The `zone_has_relations` table links each zone to its countries, carriers and payment methods. 2.x stored the class name of each linked model in `zonable_type`, such as `Shopper\Core\Models\Country`. 3.0 adds `country`, `carrier` and `payment_method` to the morph map, and a 3.0 migration rewrites the existing rows to these names, so every zone keeps its countries, carriers and payment methods. The collections linked to a zone were already stored as `collection`.
+
+A query of yours that filters the table on a class name finds no rows after the migration. Filter on the alias that `getMorphClass()` returns, as in this query that reads the zones of a country:
+
+```php
+use Illuminate\Support\Facades\DB;
+use Shopper\Core\Models\Country;
+
+$zoneIds = DB::table(shopper_table('zone_has_relations'))
+    ->where('zonable_type', (new Country)->getMorphClass())
+    ->where('zonable_id', $country->id)
+    ->pluck('zone_id');
+```
+
 ### Used Discounts Are Locked
 
 **Likelihood of Impact: Low**
 
 Once a discount has been used, saving a new `code`, `type` or `value` throws `DiscountTermsFrozenException`, and moving a used fixed-amount discount to another zone throws `DiscountZoneFrozenException`. Code that edits discounts, such as an import, creates a new discount instead.
+
+### Discount Uses of Closed Orders
+
+**Likelihood of Impact: Low**
+
+*Affects stores that ran a 3.0 release candidate in production.*
+
+A cancelled, archived or fully refunded order gives its discount uses and campaign budget back, as described in [Released Uses](/3.x/discounts#released-uses). Orders closed on a release candidate before this change still count against `total_use` and the per-customer limit. Queue the sync job for each of them once, after the migrations; a second run changes nothing:
+
+```php
+use Shopper\Core\Jobs\SyncOrderPromotionsJob;
+use Shopper\Core\Models\Order;
+
+Order::query()
+    ->withTrashed()
+    ->has('promotions')
+    ->lazyById()
+    ->filter(fn (Order $order): bool => $order->releasesPromotions())
+    ->each(fn (Order $order) => SyncOrderPromotionsJob::dispatch($order->id));
+```
+
+Orders placed under 2.x keep their uses: 2.x recorded no promotions on orders.
 
 ### Model Scopes Use the Scope Attribute
 
@@ -639,11 +849,95 @@ The closure passed to `Payment::extend()` or `Shipping::extend()` receives the s
 
 The admin page of a variant moves from `/products/{product}/variants/{variant}` to `/products/{product}/edit/variants/{variant}`. Links built with `route()` keep working, since the route name does not change.
 
+### Variant Generator Actions
+
+**Likelihood of Impact: Low**
+
+`SaveProductVariantsAction` takes the `price` of each entry as a decimal amount and multiplies it by `10 ** currency_decimals()` of the store default currency to store it: by 100 for most currencies, by 1,000 for a three-decimal currency and by 1 for a zero-decimal one. 2.x stored the value as given, so code that passes cents stores prices 100 times too high. Pass the decimal amount instead:
+
+```php
+$variants = [
+    [
+        'variant_id' => null,
+        'name' => 'Blue / M',
+        'sku' => 'TS-BLUE-M',
+        'price' => 2999, // [!code --]
+        'price' => 29.99, // [!code ++]
+        'stock' => 50,
+        'values' => [1, 4],
+    ],
+];
+```
+
+The action records `stock` for new entries only, where 2.x cleared the stock of an existing variant and replaced it. It writes the `name` and `sku` of the entries with a `variant_id`, which 2.x left unchanged, so pass the current values for the variants you do not rename. [Bulk Save with SaveProductVariantsAction](/3.x/product-variants#bulk-save-with-saveproductvariantsaction) describes the action.
+
+`DetachAttributesToProductAction` takes the `AttributeProduct` row only and deletes it. The variants keep the value, where 2.x detached it from them. A call that still passes the product does not fail: the extra argument is ignored.
+
 ### Sidebar Cache Duration
 
 **Likelihood of Impact: Low**
 
 `cache.duration` in `config/shopper/sidebar.php` counts minutes, where 2.x passed it to the cache as seconds. With the default `1440`, a cached sidebar now lasts 24 hours instead of 24 minutes. The cache is off unless `cache.method` is set.
+
+### Setting Cache Keys
+
+**Likelihood of Impact: Low**
+
+*Affects code that reads or forgets the cache of a setting by its key.*
+
+`shopper_setting()` caches each value under `shopper.settings.{key}` instead of `shopper-setting.{key}`, and `shopper_currency()` under `shopper.settings.default_currency`. `Setting::cacheKey('name')` returns the key, so your code does not spell it out. The cached entry is an array, `['value' => ...]`, so a missing setting is cached for 24 hours too.
+
+The `Setting` model forgets the key of a setting when the setting is saved or deleted, once the transaction commits: remove the `Cache::forget()` calls that follow a write through the model. A mass update or a `DB::table()` write fires no model event, and a `Cache::forget()` with the old key now forgets nothing, so the old value stays cached for up to 24 hours. Forget the new key after such a write:
+
+```php
+use Illuminate\Support\Facades\Cache;
+use Shopper\Core\Models\Setting;
+
+Cache::forget(Setting::cacheKey('shipping_notice'));
+```
+
+See [Clearing the Cache](/3.x/settings#clearing-the-cache).
+
+### Store API Varies on the Language
+
+**Likelihood of Impact: Low**
+
+*Affects stores with a CDN or a shared cache in front of the Store API.*
+
+Every Store API response lists `Accept-Language` in `Vary`, where the 3.0 release candidates listed it on `/store/settings` only. A cache that follows `Vary` keeps one copy per raw value of the header, so rewrite `Accept-Language` to one of the locales of the shop at the CDN, as described in [Request Headers](/3.x/store-api#request-headers).
+
+### Tax Mode and Language of Orders
+
+**Likelihood of Impact: Low**
+
+*Affects stores with orders placed before 3.0, and applications that published the order summary view.*
+
+A 3.0 migration adds two nullable columns to `sh_orders`: `tax_inclusive`, whether the prices of the order include tax, and `locale`, the language of the customer at checkout. The checkout fills both, as described in [Order Language](/3.x/orders#order-language). Existing orders keep `null`.
+
+The order page of the admin panel labels the subtotal **Incl. tax** or **Excl. tax** from `tax_inclusive`, where it read the current setting of the tax zone, and shows no label on an order with `null`. A copy of the order summary view in `resources/views/vendor/shopper/livewire/components/orders/order-summary.blade.php` labels these orders **Excl. tax**: publish the view again and apply your changes to it.
+
+The Store API sends `tax_inclusive` in the attributes of an order. `locale` stays server-side: the API does not send it.
+
+### Order Refund Webhooks
+
+**Likelihood of Impact: Low**
+
+*Affects stores that set up webhooks on a 3.0 release candidate.*
+
+The `order.refunded` and `order.refund_failed` webhooks are new, and the order data of every webhook gains `tax_inclusive` and `locale`, as listed in [Order Data](/3.x/webhooks#order-data). A subscription sends only the events checked on it: check the two new ones on the subscriptions that need them.
+
+A published `config/shopper/webhooks.php` replaces the event map of the package as a whole, so the new events exist only once you add their lines:
+
+```php title="config/shopper/webhooks.php"
+use Shopper\Core\Events\Orders\OrderRefunded; // [!code ++]
+use Shopper\Core\Events\Orders\OrderRefundFailed; // [!code ++]
+
+'events' => [
+    OrderCompleted::class => WebhookEventType::OrderCompleted->value,
+    OrderRefunded::class => WebhookEventType::OrderRefunded->value, // [!code ++]
+    OrderRefundFailed::class => WebhookEventType::OrderRefundFailed->value, // [!code ++]
+],
+```
 
 ### Store Setup Access
 
@@ -662,6 +956,22 @@ Laravel fills a missing key of a published `lang/vendor/shopper/{locale}/errors.
 ```
 
 A copy of the forbidden view in `resources/views/vendor/shopper/livewire/pages/forbidden.blade.php` prints `{{ session('shopper_forbidden', __('shopper::errors.403.description')) }}` in place of the description, or it keeps showing the generic text. A custom dashboard page that renders `<livewire:shopper-setup-guide />` gates it with the `canAccessSettings()` method of the `Shopper\Traits\AuthorizesSettingsAccess` trait, as in [Replacing the Page](/3.x/dashboard#replacing-the-page). A page that extends `Shopper\Livewire\Pages\Dashboard` already has the check.
+
+### Admin Links Use the Application URL
+
+**Likelihood of Impact: Low**
+
+*Affects stores whose `APP_URL` is not the public URL of the application.*
+
+The password reset and team invitation emails and the buttons of database notifications build their links from `APP_URL`, with the host of `SHOPPER_DOMAIN` when it is set, where 2.x used the host, scheme and port of the request. With `APP_URL=http://localhost` in production, those links open a page that does not load. Set `APP_URL` to the public URL of the application, as described in [Admin Panel](/3.x/configuration#admin-panel).
+
+### Two-Factor Users Sign In Through the Panel
+
+**Likelihood of Impact: Low**
+
+*Affects applications with `2fa_enabled` where a staff member with two-factor authentication signs in without the admin login page: a storefront that shares the `web` guard, single sign-on or an impersonation tool.*
+
+The admin panel accepts a user who has two-factor authentication only after one of its own sign-ins, which stores the user's ID in the session under the `shopper.auth.user` key. Otherwise its `Authenticate` middleware signs the user out, invalidates the session and redirects to the login page, which also ends the storefront session on the same guard. Code that signs a staff member in stores the key after the login, as shown in [Signing In from Your Own Code](/3.x/two-factor#signing-in-from-your-own-code).
 
 ### Customer Invitation Email
 
@@ -741,9 +1051,15 @@ The upgrade's Rector step removes the unused `use` statements of every file it s
 
 *Affects storefronts that import `@shopperlabs/shopper-types`, such as the 2.x Inertia starter kits.*
 
-The package moves from 1.0 to 3.0. Every `id` is a `ResourceId`, `string | number`, so the types fit models with integer keys and models with UUIDs. 1.0 typed the `id` of `Entity`, `Currency` and `Country` as a number: code that passes one of these ids where a `number` is expected now converts it, with `Number(country.id)` for instance. The `DateEntity` type is removed: dates are ISO 8601 strings.
+The package moves from 1.0 to 3.0. Every `id` and every foreign key, such as `order_id` or `customer_id`, is a `ResourceId`, `string | number`, so the types fit models with integer keys and models with UUIDs. 1.0 typed them as numbers: code that passes one of them where a `number` is expected now converts it, with `Number(country.id)` for instance. The `DateEntity` type is removed: dates are ISO 8601 strings.
 
-`InventoryHistory` loses `adjustment` and gains `stock_after?: number`. `quantity` is the signed quantity of the movement, and `old_quantity` the stock of the location before it.
+`OrderShipping` loses `taxLines`, which nothing filled.
+
+`Order` replaces `refund?: OrderRefund` with `refunds?: OrderRefund[]`, one entry per refund, and gains `tax_inclusive?: boolean | null`, `null` on orders placed before 3.0, `shipping_tax_total?: number`, `shipping_carrier_name?: string | null` and `shipping_service_name?: string | null`.
+
+`InventoryHistory` loses `adjustment` and gains `stock_after?: number`. `quantity` is the signed quantity of the movement, and `old_quantity` the stock of the location before it, always set where 1.0 typed it `number | null`.
+
+`isNoDivisionCurrency()` no longer returns `true` for HTG, which Shopper now stores in cents. The new `currencyDecimals()` function returns the number of decimals Shopper stores for a currency, as described in [HTG and Three-Decimal Amounts](#htg-and-three-decimal-amounts).
 
 ## Coming From a Release Before 2.7
 

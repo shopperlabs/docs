@@ -88,7 +88,7 @@ Read the shipping progress of the whole order from its `shipping_status`, descri
 
 ### OrderShipping to Items and Events [#ordershipping--items--events]
 
-A shipment has five relationships: `order`, `carrier` (`null` when the package has no carrier), `items` (the order items in the package), `events` (its tracking timeline) and `taxLines` (the [tax lines](/3.x/taxes) charged on the package). The `events` relationship has no order of its own, so sort the timeline when you read it:
+A shipment has four relationships: `order`, `carrier` (`null` when the package has no carrier), `items` (the order items in the package) and `events` (its tracking timeline). The tax on shipping belongs to the order, in [`$order->taxLines`](/3.x/taxes#persisting-tax-lines-on-orders). The `events` relationship has no order of its own, so sort the timeline when you read it:
 
 ```php
 $timeline = $shipment->events()->oldest('occurred_at')->get();
@@ -434,7 +434,7 @@ resolve(RecordShipmentEventAction::class)->execute($shipment, ShipmentStatus::Re
 ]);
 ```
 
-The return sets `returned_at`, moves every item of the package to Cancelled, computes the shipping status of the order again and dispatches `OrderShipmentReturned`. Returned is final: no status follows it. A return does not refund the customer nor put the products back in stock. Refund the payment as described on the [Payments](/3.x/payments) page, and adjust the stock as described on the [Products](/3.x/products) page.
+The return sets `returned_at`, moves every item of the package to Cancelled, computes the shipping status of the order again and dispatches `OrderShipmentReturned`. Returned is final: no status follows it. A return does not refund the customer. It puts the products back in stock only on a cancelled or archived order, through `RestoreOrderStockListener`, and archiving an order later also puts back the items of its returned packages. On any other order, refund the payment as described on the [Payments](/3.x/payments) page, and adjust the stock as described on the [Products](/3.x/products) page, unless you plan to archive the order: the stock would then be counted twice.
 
 ## Actions
 
@@ -501,7 +501,7 @@ Shipments use the permissions of the `orders` resource, described on the [Access
 
 ## In the Admin
 
-The order page shows the fulfillment steps (New, Processing, Shipped, Completed) and a Create Shipping Label button while the order is not cancelled, archived or completed and some of its items are on no shipment. The button opens a slide-over with the carrier, preset to the carrier of the shipping option the customer chose, the tracking number and URL, and the items to fulfill, all the Awaiting fulfillment items by default: remove the ones that go in a later package. It records the shipment and does not buy a label from the carrier. The Shipments page, under Orders in the sidebar, lists every package with the tabs All, Label created, In transit, Delivered and Delivery failed, and filters by status, order and carrier. From a row, Mark as delivered appears once the package is Out for delivery, Edit changes the carrier and the tracking details, and Manage shipment opens the timeline, where Add event records one of the allowed next statuses with its date, location and description. The [User Guide](/3.x/user-guide) walks through these screens.
+The order page shows the fulfillment steps (New, Processing, Shipped, Completed) and a Create Shipping Label button while the order is not cancelled, archived or completed and some of its items are on no shipment. The button opens a slide-over with the carrier, preset to the carrier the customer chose at checkout, live rates included, the tracking number and URL, and the items to fulfill, all the Awaiting fulfillment items by default: remove the ones that go in a later package. It records the shipment and does not buy a label from the carrier. The Shipments page, under Orders in the sidebar, lists every package with the tabs All, Label created, In transit, Delivered and Delivery failed, and filters by status, order and carrier. From a row, Mark as delivered appears once the package is Out for delivery, Edit changes the carrier and the tracking details, and Manage shipment opens the timeline, where Add event records one of the allowed next statuses with its date, location and description. The [User Guide](/3.x/user-guide) walks through these screens.
 
 ## From a Storefront
 
