@@ -63,30 +63,32 @@ The other kits install the same way, with `shopperlabs/react-starter-kit` or `sh
 
 The `shopper:kit:install` command is built into Shopper, so no additional package is required. It performs the following pipeline:
 
-1. **Backup** your `composer.json` for rollback if anything fails
+1. **Backup** your `composer.json` and `composer.lock`, restored, with the kit package removed, if the install stops before copying files
 2. **Detect** the kit package on Packagist, GitHub, Bitbucket, or GitLab
 3. **Download** the kit temporarily via `composer require`
 4. **Read** the `shopper-kit.yaml` manifest from the kit package
 5. **Validate** PHP, Laravel, and Shopper version constraints, and ask whether to continue when one is not met
 6. **Copy** files from the kit into your project according to `export_paths`
-7. **Install** Composer dependencies declared in the manifest
-8. **Run** post-install commands (migrations, storage link, asset build), after you confirm them
-9. **Write** a `.shopper-kit` state file tracking installed files with SHA-256 hashes
-10. **Remove** the kit package, and the repository entry added in step 2, from your `composer.json`
-11. **Clean up** the backup file
+7. **Delete** the other `vite.config.*` files of your project when the kit installed one, after you confirm, because Vite loads a single config file
+8. **Register** the kit's [`autoload_files`](/3.x/starter-kits/creating#autoload-files) in the `autoload` section of your `composer.json`, then run `composer dump-autoload`
+9. **Install** Composer dependencies declared in the manifest
+10. **Run** post-install commands (migrations, storage link, asset build), after you confirm them
+11. **Write** a `.shopper-kit` state file tracking installed files with SHA-256 hashes
+12. **Remove** the kit package, and the repository entry added in step 2, from your `composer.json`
+13. **Clean up** the backup files
 
-After installation, every file lives in your project. The kit package is gone from your dependencies. The [manifest](/3.x/starter-kits/creating#the-manifest) of the kit decides which files are copied, which packages are installed and which commands run.
+After installation, every file lives in your project. The kit package is gone from your dependencies. The [manifest](/3.x/starter-kits/creating#the-manifest) of the kit decides which files are copied and autoloaded, which packages are installed and which commands run.
 
 <Warning>
-Install a kit on a new application. A kit replaces files that the Laravel skeleton ships, such as `routes/web.php` and `bootstrap/app.php`, and the Inertia kits also replace `package.json`. The installer asks before overwriting each existing file.
+Install a kit on a new application. A kit replaces files that the Laravel skeleton ships, such as `routes/web.php` and `bootstrap/app.php`, and the Inertia kits also replace `package.json`. The installer asks before overwriting each existing file. The Inertia kits ship a `vite.config.ts`, and Vite loads `vite.config.js` first: when you keep the skeleton's `vite.config.js`, the installer warns that Vite will load it instead of the kit's file.
 </Warning>
 
 The command accepts four options:
 
 | Option | Description |
 |--------|-------------|
-| `--force` | Skip every confirmation: overwrite existing files, run the post-install commands, and continue when a version constraint is not met |
-| `--path=` | Copy the kit files, run the post-install commands and write the state file in another directory than the project root |
+| `--force` | Skip every confirmation: install over a kit already installed, overwrite existing files, delete the project's other Vite config files, run the post-install commands, and continue when a version constraint is not met |
+| `--path=` | Copy the kit files, register the autoload files in its `composer.json`, run the post-install commands and write the state file in another directory than the project root |
 | `--no-deps` | Skip the Composer dependencies declared in the manifest |
 | `--no-post-install` | Skip the post-install commands |
 

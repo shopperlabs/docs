@@ -115,7 +115,9 @@ The API reads a few request headers to know the response format, the pricing zon
 | `X-Shopper-Channel` | A channel slug, such as `web-store` | The sales channel: which products the catalog shows |
 | `Accept-Language` | A language, such as `fr-FR` | The language of translated content and of error messages |
 
-Responses carry `Vary: X-Shopper-Channel, X-Shopper-Zone`, so a CDN or HTTP cache in front of the API stores one copy per zone and channel. Product responses that include customer prices also vary on `Authorization`.
+Responses carry `Vary: X-Shopper-Channel, X-Shopper-Zone, Accept-Language`, so a CDN or HTTP cache in front of the API stores one copy per channel, zone and language. Product responses that include customer prices also vary on `Authorization`.
+
+A cache keeps one copy per raw header value, and browsers send many forms of `Accept-Language`, such as `fr-FR,fr;q=0.9,en;q=0.8`. Rewrite the header at the CDN to one of the locales of the shop, as listed in [Language](#language), so the cache keeps one copy per language instead of one per browser setting.
 
 ### Zone
 
@@ -156,7 +158,7 @@ final class CountryZoneResolver implements ZoneResolver
 
 A sales channel decides where a product is sold, as described on the [Channels](/3.x/channels) page. Send the `slug` of an enabled channel in `X-Shopper-Channel` and the catalog endpoints only return the products published in that channel; new carts record the channel too.
 
-When the header is missing or unknown, the API uses the channel whose slug is in `SHOPPER_API_DEFAULT_CHANNEL`. When nothing resolves, the catalog is not filtered by channel. The resolver is cached and swappable the same way as the zone resolver, through `channel.resolver` and `Shopper\Http\Contracts\ChannelResolver`.
+When the header is missing or unknown, the API uses the channel whose slug is in `SHOPPER_API_DEFAULT_CHANNEL`, or the [default channel](/3.x/channels#default-channel) of the shop when that variable is empty. A product attached to no channel is listed on none. When nothing resolves, the catalog is not filtered by channel. The resolver is cached and swappable the same way as the zone resolver, through `channel.resolver` and `Shopper\Http\Contracts\ChannelResolver`.
 
 ### Language
 
@@ -207,7 +209,7 @@ Two configuration files hold the Store API settings. `config/shopper/http.php` c
 | `zone.resolver` | `DefaultZoneResolver` | The class that resolves the zone |
 | `zone.cache_ttl` | `60` | Seconds a zone stays cached. `0` turns the cache off |
 | `channel.header` | `X-Shopper-Channel` | The header the channel resolver reads |
-| `channel.default_slug` | `env('SHOPPER_API_DEFAULT_CHANNEL')` | The channel used when the header names none |
+| `channel.default_slug` | `env('SHOPPER_API_DEFAULT_CHANNEL')` | The channel used when the header names none. When empty, the default channel |
 | `channel.resolver` | `DefaultChannelResolver` | The class that resolves the channel |
 | `channel.cache_ttl` | `60` | Seconds a channel stays cached |
 | `middleware.store` | `[]` | Extra middleware appended to the public group |
@@ -221,7 +223,7 @@ The `store` and `authenticated` middleware lists are separate: a middleware list
 | Key | Default | Purpose |
 |-----|---------|---------|
 | `pagination.per_page` | `env('SHOPPER_API_PER_PAGE', 15)` | Items per page when the request sends no `page[size]` |
-| `pagination.max_per_page` | `100` | The largest `page[size]` accepted |
+| `pagination.max_per_page` | `100` | The largest `page[size]` accepted, and the most products that `include=products` or `include=relatedProducts` returns per resource, as described in [Includes](/3.x/store-api/json-api#includes) |
 | `pagination.max_page` | `100` | The deepest `page[number]` accepted |
 | `token_expiration` | `env('SHOPPER_API_TOKEN_EXPIRATION', 43200)` | Lifetime of a customer token in minutes (30 days). `null` or `0` means no expiry |
 | `settings.expose` | Store name, contact, address, logo, currencies | The shop settings `GET /store/settings` returns |

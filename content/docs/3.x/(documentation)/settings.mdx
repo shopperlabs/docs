@@ -81,22 +81,31 @@ This query goes to the database every time: the cache described below only appli
 
 ## Caching
 
-`shopper_setting()` keeps each value in your application cache for 24 hours, under the key `shopper-setting.{key}`, for example `shopper-setting.name`. The admin panel reads several settings on every request (the store name in the top bar, the email and street address checked before each page, the theme), and the cache keeps those reads off the database.
+`shopper_setting()` keeps each value in your application cache for 24 hours, under the key `shopper.settings.{key}`, for example `shopper.settings.name`. `Setting::cacheKey('name')` returns that key, so your code never writes it by hand. The admin panel reads several settings on every request (the store name in the top bar, the email and street address checked before each page, the theme), and the cache keeps those reads off the database.
 
 The helper relies on Laravel's `Cache::remember()`, which explains two behaviors:
 
-- `Cache::remember()` treats a cached `null` as a miss, so each read of a key that does not exist, or that holds `null`, queries the database.
+- The cache holds the value inside an array, `['value' => ...]`, so a key that does not exist, or that holds `null`, is cached for 24 hours like any other value instead of querying the database on each read.
 - `withCache: false` keeps a value read from the database for one second instead of 24 hours. When the key is already in the cache, the helper still returns the cached value. To read the database whatever the cache holds, query the model.
 
 ```php
 shopper_setting('name', withCache: false);
 ```
 
-`shopper_currency()` keeps the currency code for one hour under `shopper-setting.default_currency`.
+`shopper_currency()` keeps the currency code for one hour under `shopper.settings.default_currency`.
 
 ### Clearing the Cache
 
-When Shopper saves a setting, it forgets the cache key of each key it wrote, and also `shopper-setting.default_currency` when it writes `default_currency_id`. A setting you write through the model keeps its old cached value for up to 24 hours unless you forget its key, as shown in [Writing Settings](#writing-settings).
+The `Setting` model forgets the cache key of a setting when the setting is saved or deleted, and also `shopper.settings.default_currency` when the key is `default_currency_id`. It forgets the key once the database transaction commits, so the next read loads the committed value. Every write through the model clears the cache on its own: `create()`, `update()`, `updateOrCreate()`, `save()` and `delete()`.
+
+A mass update, such as `Setting::query()->where('key', 'name')->update([...])`, and a write through `DB::table()` fire no model event. After such a write, forget the key yourself:
+
+```php
+use Illuminate\Support\Facades\Cache;
+use Shopper\Core\Models\Setting;
+
+Cache::forget(Setting::cacheKey('name'));
+```
 
 ## Writing Settings
 
@@ -136,18 +145,15 @@ final class ShippingNotice extends Component
 }
 ```
 
-Outside such a class, for example in a seeder or an Artisan command, write the row with the model, then forget its cache key:
+Outside such a class, for example in a seeder or an Artisan command, write the row with the model. The model clears the cache of the key, as described in [Clearing the Cache](#clearing-the-cache):
 
 ```php
-use Illuminate\Support\Facades\Cache;
 use Shopper\Core\Models\Setting;
 
 Setting::query()->updateOrCreate(
     ['key' => 'shipping_notice'],
     ['value' => 'Free shipping on orders over $50'],
 );
-
-Cache::forget('shopper-setting.shipping_notice');
 ```
 
 ### Locked Settings
@@ -184,8 +190,11 @@ These are the keys Shopper writes and reads. Your own keys live in the same tabl
 | `admin_theme` | Theme ID | Appearance settings | Theme of the admin panel, for every user |
 | `default_product_type` | A `Shopper\Core\Enum\ProductType` value, such as `variant` | "Set as default product type" toggle of the new product form | New product form, which then skips the type step |
 | `setup_guide_done` | `true` | Dashboard setup guide | Dashboard |
-| `permissions_dot_notation_applied` | Date of the run | `shopper:upgrade:permissions` | The same command, so that it runs once |
-| `zero_decimal_fix_applied` | Date of the run | `shopper:upgrade:fix-zero-decimal-currencies` | The same command, so that it runs once |
+| `permissions_dot_notation_applied` | Date of the last applied run | `shopper:upgrade:permissions` | The same command, which then skips the rename unless you pass `--force` |
+| `zero_decimal_fix_applied` | Date of the first run | `shopper:upgrade:fix-zero-decimal-currencies`, and `shopper:fix-zero-decimal-currencies` under 2.x | The same command, which on a later run only divides the rows written before this date. A value that is not a date stops the command. `shopper:upgrade:convert-currency-minor-units`, which leaves out the HTG rows written before this date that the fix skipped |
+| `zero_decimal_fix_complement_applied` | Date of the run | `shopper:upgrade:fix-zero-decimal-currencies` | The same command, which refuses to run once this key and `zero_decimal_fix_applied` both exist. `shopper:upgrade:convert-currency-minor-units`, which leaves out no HTG row when this key exists without `zero_decimal_fix_complement_skipped_htg` |
+| `zero_decimal_fix_complement_skipped_htg` | Date of the run | `shopper:upgrade:fix-zero-decimal-currencies`, on its second run for a store fixed under 2.x or on a 3.0 RC | `shopper:upgrade:convert-currency-minor-units`, which then leaves out the HTG rows the fix skipped, since they still hold cents |
+| `currency_minor_units_converted` | Date of the run | `shopper:upgrade:convert-currency-minor-units` | The same command, which refuses to run again, and `shopper:upgrade`, which stops warning about HTG and three-decimal amounts |
 
 The `social_links` value keeps the order the merchant set, with a `platform` from the `Shopper\Core\Enum\SocialPlatform` enum (`facebook`, `instagram`, `x`, `tiktok` and others) and the profile `url`:
 

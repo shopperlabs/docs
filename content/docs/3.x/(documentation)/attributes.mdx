@@ -293,9 +293,9 @@ Standard, variant and virtual products can have attributes; external products ca
 
 On a standard or virtual product, these rows are specifications. A storefront lists them on the product page and filters the catalog on their values.
 
-On a variant product, the values picked from the Checkbox, ColorPicker and Select attributes are also the options of its variants. The admin panel builds the variant combinations from them: a T-shirt with Navy and White for "Color" and Medium and Large for "Size" gets four combinations, and each variant is linked to one value per attribute through `sh_attribute_value_product_variant`. Free-value attributes, such as a "Care Instructions" rich text, never take part in the combinations. Every value attribute attached to a variant product does, even with a single value, so give descriptive attributes of a variant product a free-value type. The Generate button of the Variants section only appears once the product has attributes. The [Product Variants](/3.x/product-variants) page covers generation, SKUs and stock per variant.
+On a variant product, the values picked from the Checkbox, ColorPicker and Select attributes are also the options of its variants. The admin panel builds the variant combinations from them: a T-shirt with Navy and White for "Color" and Medium and Large for "Size" gets four combinations, and each variant is linked to one value per attribute through `sh_attribute_value_product_variant`. Free-value attributes, such as a "Care Instructions" rich text, never take part in the combinations. Every value attribute attached to a variant product does, even with a single value, so give descriptive attributes of a variant product a free-value type. The Generate button of the Variants section only appears once the product has a value of a Checkbox, ColorPicker or Select attribute. The [Product Variants](/3.x/product-variants) page covers generation, SKUs and stock per variant.
 
-The `option` scope of the product model finds the products that carry a value, among the attribute rows of the product or the values of its variants. It matches the `key` or the `value` of the attribute value, in any attribute. Values passed to one call match any of them, and chained calls must all match:
+The `option` scope of the product model finds the products that carry a value of an enabled attribute in their attribute rows. It matches the `key` or the `value` of the attribute value. The values of the variants count only for a product without attribute values of its own, such as an imported one. Values passed to one call match any of them, and chained calls must all match:
 
 ```php
 use Shopper\Core\Models\Contracts\Product;
@@ -319,7 +319,7 @@ An attribute has three flags. Each one is read in specific places, and none of t
 | `is_filterable` | `GET /store/attributes` lists the enabled, filterable attributes that offer values, so a storefront can build its filter menu from it. Your own code reads it with the `isFilterable()` scope |
 | `is_searchable` | Nothing in Shopper. The product search index does not contain attribute values. Use the `isSearchable()` scope to pick the attributes your own indexer sends, as described in [Search](/3.x/search) |
 
-Disabling an attribute keeps it on the products that already have it: the product editor still lists it, the variant generator still uses its values, and the `option` scope still matches them. The `option` scope and the `filter[option]` parameter of the Store API ignore `is_filterable` as well.
+Disabling an attribute keeps it on the products that already have it: the product editor still lists it and the variant generator still uses its values, but the `option` scope and the `filter[option]` parameter of the Store API stop matching its values. Both ignore `is_filterable`.
 
 ## Configuration
 
@@ -453,7 +453,7 @@ foreach ($product->options as $attribute) {
 }
 ```
 
-To remove one value, delete its row through `attributeProducts()`, one model at a time so its swatch image is deleted with it (a query delete leaves the file behind). On a variant product, also detach the value from the variants that carry it, as the admin panel does:
+To remove one value, delete its row through `attributeProducts()`, one model at a time so its swatch image is deleted with it (a query delete leaves the file behind). On a variant product, the variants that carry the value keep it, as in the admin panel, and stay on sale until you regenerate the variants or delete them:
 
 ```php
 $product->attributeProducts()
@@ -461,8 +461,6 @@ $product->attributeProducts()
     ->get()
     ->each
     ->delete();
-
-$product->variants->each(fn ($variant) => $variant->values()->detach($white->id));
 ```
 
 ### Retrieving Attributes

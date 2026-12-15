@@ -13,7 +13,7 @@ The package has five main pieces:
 - `Shopper\Cart\Discounts\PromotionResolver` and `Shopper\Cart\Discounts\DiscountValidator` decide which discount codes and automatic promotions apply.
 - `Shopper\Cart\Actions\CreateOrderFromCartAction` converts the cart into an order, reserves stock and records promotion usage.
 
-Every amount of the cart is an integer in cents: a line priced at $25.00 stores `2500`. The [Money](/3.x/money#amounts-in-cents) page covers cents, zero-decimal currencies and formatting.
+Every amount of the cart is an integer in cents: a line priced at $25.00 stores `2500`. The [Money](/3.x/money#amounts-in-cents) page covers cents, zero-decimal and three-decimal currencies and formatting.
 
 ## Models
 
@@ -39,6 +39,7 @@ Carts are stored in the `sh_carts` table:
 | `payment_method_id` | bigint | yes | null | The payment method chosen at checkout |
 | `shipping_option_id` | string | yes | null | The chosen shipping option, `{carrier_code}:{service_code}` |
 | `shipping_amount` | integer | yes | null | Price of the chosen shipping option, in cents |
+| `shipping_service_name` | string | yes | null | Name of the chosen service, copied to the order |
 | `payment_session` | jsonb | yes | null | The payment session opened with the payment provider |
 | `payment_reference` | string | yes | null | Provider reference of that payment session, indexed |
 | `calculated_at` | timestamp | yes | null | When the totals were last calculated |
@@ -187,14 +188,12 @@ A promotion with a `computed_amount` of `0` stays on the cart without discountin
 
 ### Using the Facade
 
-The `Shopper\Cart\Facades\Cart` facade points to the session manager. Create the cart with the channel and the zone of the visitor, so the pricing context carries them from the first line:
+The `Shopper\Cart\Facades\Cart` facade points to the session manager. Create the cart with the zone of the visitor, so the pricing context carries it from the first line:
 
 ```php title="app/Http/Controllers/CartController.php"
 use Shopper\Cart\Facades\Cart;
-use Shopper\Core\Models\Contracts\Channel;
 
 $cart = Cart::current() ?? Cart::create([
-    'channel_id' => resolve(Channel::class)::query()->default()->value('id'),
     'zone_id' => session('zone_id'),
     'currency_code' => 'EUR',
 ]);
@@ -211,7 +210,7 @@ Cart::forget();
 The session manager follows these rules:
 
 - `current()` returns the cart stored in the session, or `null` when there is none or it is completed. When `shopper.cart.session.auto_create` is `true`, it creates a cart instead of returning `null`.
-- `create()` creates a cart with the attributes you pass, sets `currency_code` to the store default currency from `shopper_currency()` when you pass none, and stores the cart in the session.
+- `create()` creates a cart with the attributes you pass, sets `currency_code` to the store default currency from `shopper_currency()` and `channel_id` to the [default channel](/3.x/channels#default-channel) when you pass none, and stores the cart in the session. Pass a `channel_id` for a storefront that sells on another channel.
 - `use()` stores an existing cart in the session.
 - `forget()` removes the cart from the session without deleting it.
 - `associate()` gives the session cart to the customer who just signed in, as described in [Associating Cart on Login](#associating-cart-on-login).
@@ -246,7 +245,7 @@ Each step does one job, in this order:
 |------|--------------|
 | `CalculateLines` | Multiplies the unit price of each line by its quantity, fills `lineSubtotals` and sums them into `subtotal` |
 | `ApplyAutomaticPromotions` | Attaches each active automatic discount the cart qualifies for as a `CartPromotion`, and removes those it no longer qualifies for |
-| `ApplyDiscounts` | Resolves the promotions of the cart, writes a `CartLineAdjustment` for each line a promotion discounts, and sets `discountTotal` |
+| `ApplyDiscounts` | Resolves the promotions of the cart, replaces the `CartLineAdjustment` rows of its lines with one for each line a promotion discounts, and sets `discountTotal`. It also runs when no promotion is left but a line still holds adjustments, so the discount of an automatic promotion that ended leaves the cart |
 | `CalculateTax` | Computes the tax of each line on its subtotal minus its adjustments and the tax of the `shipping_amount`, writes the `CartLineTaxLine` and `CartShippingTaxLine` rows, sets `taxTotal` and `taxInclusive`. Skipped until the shipping address has a country |
 | `Calculate` | Sets `shippingTotal` from the cart's `shipping_amount` and computes `total` |
 
@@ -306,6 +305,8 @@ public function boot(): void
 
 A step that changes an amount must store it where `totals()` reads it: the line prices, the adjustments, the tax lines or `shipping_amount`. An amount added to the context only shows in the result of `calculate()`, and `totals()` returns the stored amounts until the next calculation.
 
+`ApplyDiscounts` deletes and rewrites the adjustments of every line each time it resolves the promotions, so a step that writes adjustments goes after it, with `insertAfter(ApplyDiscounts::class, $step)`.
+
 ## Promotions
 
 A discount reaches the cart in two ways. A code entered by the customer is attached with `applyCoupon()` as a `CartPromotion` of source `code`. An automatic discount needs no code: the `ApplyAutomaticPromotions` step attaches it while the cart qualifies. On each calculation, `ApplyDiscounts` checks every promotion against the discount rules (dates, usage limits, eligibility, zone, minimum amount or quantity), applies them by exclusivity class and priority, stacks a second discount of the same class only when both are combinable, stops at `shopper.cart.max_promotions` (5 by default), and skips a promotion its campaign budget cannot cover. A promotion that does not apply stays on the cart with a computed amount of `0`. The [Discounts](/3.x/discounts) page documents [eligibility](/3.x/discounts#discount-eligibility), [usage limits](/3.x/discounts#usage-limit-enforcement), [priority and combination](/3.x/discounts#priority-and-combination) and [automatic discounts](/3.x/discounts#automatic-discounts).
@@ -349,7 +350,7 @@ Inside the transaction, the action:
 3. Prices every line again. A unit price that went up throws `PriceChangedException` with `was` and `now`; a price that went down is applied. A line without a price throws `MissingPriceException`, a quantity the [quantity rules](/3.x/pricing#quantity-rules) refuse throws `QuantityRuleViolationException`.
 4. Runs the calculation pipeline and checks the terms of each applied promotion again, throwing `PromotionUnavailableException` when one no longer holds.
 5. Copies the shipping and billing addresses to `OrderAddress` rows.
-6. Creates the order with the total, tax and shipping amounts, the currency, email, customer, channel, zone, payment method and carrier option of the cart, and the discount of the promotion with the largest amount.
+6. Creates the order with the total, tax and shipping amounts, the currency, email, customer, channel, zone and payment method of the cart, its shipping choice (carrier option, carrier, service code and service name), and the discount of the promotion with the largest amount.
 7. Creates one order item per line, with its name, SKU, quantity, unit price, discount and tax, and reserves stock for each line that tracks inventory.
 8. Copies the tax lines of the cart lines to `OrderTaxLine` rows on the order items, and the shipping tax lines to `OrderTaxLine` rows on the order.
 9. Records the use of each applied promotion, checks its usage limits and charges its campaign budget.
@@ -557,10 +558,10 @@ $manager->setEmail($cart, 'jane@example.com');
 
 ### Shipping and Payment
 
-`setShippingMethod()` stores the chosen shipping option and its price in cents. The option ID has the form `{carrier_code}:{service_code}`, as the shipping options of the cart return it; compute the price on the server, as described in [Calculating Shipping Rates](/3.x/carriers#calculating-shipping-rates). `removeShippingMethod()` clears it. `setPaymentMethod()` takes the ID of one of the [payment methods](/3.x/payment-methods) of the zone:
+`setShippingMethod()` stores the chosen shipping option, its price in cents and, as an optional fourth argument, the service name shown to the customer, which the order keeps. The option ID has the form `{carrier_code}:{service_code}`, as the shipping options of the cart return it; compute the price on the server, as described in [Calculating Shipping Rates](/3.x/carriers#calculating-shipping-rates). `removeShippingMethod()` clears it. `setPaymentMethod()` takes the ID of one of the [payment methods](/3.x/payment-methods) of the zone:
 
 ```php
-$manager->setShippingMethod($cart, 'ups:03', 899);
+$manager->setShippingMethod($cart, 'ups:03', 899, 'UPS Ground');
 
 $manager->setPaymentMethod($cart, $paymentMethod->id);
 ```
@@ -621,7 +622,7 @@ public function boot(): void
 }
 ```
 
-`associate()` calls `CartManager::transfer()`. When the customer already has an open cart, the guest cart is merged into it: lines of the same product or variant add up, the other lines and the codes move over, the guest cart is deleted, and the session points to the customer's cart. Otherwise the customer takes the guest cart. Either way the lines are priced again for the customer and the codes that no longer apply are dropped. When the guest cart is completed or belongs to another customer, `associate()` forgets it. `merge($source, $target)` is available on its own for other flows.
+`associate()` calls `CartManager::transfer()`. When the customer already has an open cart on the same channel as the guest cart, the guest cart is merged into it: lines of the same product or variant add up, the other lines and the codes move over, the guest cart is deleted, and the session points to the customer's cart. Otherwise the customer takes the guest cart. Either way the lines are priced again for the customer and the codes that no longer apply are dropped. When the guest cart is completed or belongs to another customer, `associate()` forgets it. `merge($source, $target)` is available on its own for other flows.
 
 ### Custom Line Prices
 
@@ -714,7 +715,7 @@ The Store API exposes the cart under the `store` prefix, set by `SHOPPER_API_PRE
 | `POST /store/carts/{cartId}/payment-method` | Chooses a payment method |
 | `POST /store/carts/{cartId}/payment-session` | Opens a payment session with the provider |
 | `POST /store/carts/{cartId}/complete` | Converts the cart into an order |
-| `POST /store/carts/{cartId}/transfer` | Gives a guest cart to the signed-in customer, merging it into their open cart |
+| `POST /store/carts/{cartId}/transfer` | Gives a guest cart to the signed-in customer, merging it into their open cart on the same channel |
 
 A cart resource has the type `carts` and carries `currency_code`, `email`, `promotions` (each with `code`, `source`, `amount` and a `status` of `applied` or `suppressed`), `completed_at`, `metadata`, `lines_count`, `lines_quantity`, `subtotal`, `discount_total`, `tax_total`, `shipping_total`, `total`, `tax_inclusive`, `shipping_option_id`, `created_at` and `updated_at`, with the `lines`, `addresses` and `paymentMethod` relationships. Amounts are in cents.
 

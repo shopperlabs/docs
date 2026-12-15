@@ -29,7 +29,7 @@ interface TaxZone extends Entity {
 
 ## TaxRate
 
-`TaxRate` is one rate of a tax zone. `rate` is a percentage, `20` for 20%. The rate with `is_default` applies to every item of the zone that no rule targets. `name` is the label stored on the tax lines, such as `TVA 20%`. See [Tax Rates](/3.x/taxes#tax-rates). This is the definition:
+`TaxRate` is one rate of a tax zone. `rate` is a percentage, `20` for 20%. The rate with `is_default` applies to every item of the zone that no rule targets. `name` is the label stored on the tax lines, such as `TVA 20%`. On a rate of a province zone, `is_combinable` adds the rate of the country zone as a second tax line. See [Tax Rates](/3.x/taxes#tax-rates) and [Combinable Rates](/3.x/taxes#combinable-rates). This is the definition:
 
 ```ts
 interface TaxRate extends Entity {

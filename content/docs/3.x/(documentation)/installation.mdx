@@ -108,6 +108,16 @@ php artisan shopper:user
 
 The command asks for an email, a first name, a last name and a password (at least 6 characters). The user gets the administrator role, which exists only once the seeders have run. If you skipped them in the installer, the command stops before asking anything and prints the seeder to run: [run the seeders](#run-the-installer), then the command again.
 
+In a CI job, a container entrypoint or any script where nobody answers the questions, pass the values as options. The command asks only for the ones you leave out, and with `--no-interaction` a missing value makes it fail. The options go through the same checks as the questions: an email address that is valid and not used by another user, and a password of at least 6 characters. This call creates the administrator without asking anything, with the password read from a secret of the CI:
+
+```bash
+php artisan shopper:user --no-interaction \
+    --email=admin@example.com \
+    --first-name=Jane \
+    --last-name=Doe \
+    --password="$SHOPPER_ADMIN_PASSWORD"
+```
+
 ## Access the Admin Panel
 
 If you use [Laravel Herd](https://herd.laravel.com) or [Laravel Valet](https://laravel.com/docs/valet), open the login page of your application:

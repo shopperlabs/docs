@@ -75,6 +75,7 @@ The CSV source reads a file whose first row holds the column names. The admin pa
 | `brand` | First row | A brand name |
 | `category` | First row | A category path, segments separated by `>` |
 | `tags` | First row | Tag names separated by commas |
+| `channels` | First row | Sales channel slugs separated by commas. When empty, a new product joins the default channel and an existing one keeps its channels |
 | `published` | First row | `TRUE` or `FALSE`, sets the visibility. When empty, a new product is visible and an existing one keeps its visibility |
 | `seo_title`, `seo_description` | First row | The SEO fields |
 | `option1_name`, `option2_name`, `option3_name` | First row | Up to three option names, such as `Size` and `Color` |
@@ -127,9 +128,15 @@ The `category` column holds one path from a root category, such as `Apparel & Ac
 
 The import adds categories and tags to a product and never removes the ones already attached.
 
+### Sales Channels
+
+The `channels` column holds the slugs of the [sales channels](/3.x/channels) that sell the product, separated by commas, such as `web-store, mobile-app`. The import adds these channels to the product and never removes the ones already attached. A slug that matches no channel fails the product with `Product [graphic-t-shirt] references an unknown channel [pop-up-store].`
+
+When the cell is empty, or the file has no `channels` column, a new product joins the [default channel](/3.x/channels#default-channel) and an existing product keeps its channels. The Store API lists a product only on the channels it is attached to, so a new product imported without this column shows on the default channel.
+
 ### Prices
 
-The `price`, `compare_at_price` and `cost_per_item` columns hold decimal amounts as merchants write them, such as `19.99`. Shopper rounds them half up to two decimals and stores them in cents, as described on the [Money](/3.x/money) page: `0.285` is stored as `29` and `1.005` as `101`. A [zero-decimal currency](/3.x/money#zero-decimal-currencies) such as JPY or XAF is rounded to a whole amount and stored as is, so `4900` in JPY is stored as `4900`. A negative amount fails the product.
+The `price`, `compare_at_price` and `cost_per_item` columns hold decimal amounts as merchants write them, such as `19.99`. Shopper rounds them half up to two decimals and stores them in cents, as described on the [Money](/3.x/money) page: `0.285` is stored as `29` and `1.005` as `101`. A [zero-decimal currency](/3.x/money#zero-decimal-currencies) such as JPY or XAF is rounded to a whole amount and stored as is, so `4900` in JPY is stored as `4900`. A [three-decimal currency](/3.x/money#three-decimal-currencies) such as KWD is rounded to three decimals and stored in thousandths, so `12.345` in KWD is stored as `12345`. A negative amount fails the product.
 
 The `currency` column takes the code of a currency enabled on the store, in any case. When it is empty, the price goes to the store default currency.
 
@@ -206,6 +213,7 @@ Product errors keep the handle of the product and the message of the exception:
 | `Product [graphic-t-shirt] has a negative price.` | A price, compare-at or cost amount is below zero |
 | `Product [graphic-t-shirt] has an unknown weight unit [kgs].` | `weight_unit` is not `kg`, `g` or `lbs` |
 | `Currency [EUR] is not enabled on this store.` | The `currency` column holds a currency the store does not sell in |
+| `Product [graphic-t-shirt] references an unknown channel [pop-up-store].` | The `channels` column holds a slug that matches no channel. The message lists every unknown slug, separated by commas |
 | `Image [https://example.com/t-shirt.jpg] could not be imported: ...` | An image failed after its last attempt. The reason follows the colon, such as `Image host [example.com] is not a public address.` |
 
 Any other exception thrown while a product is saved is recorded with its own message. The admin panel does not display the errors, so read them from the model:
@@ -352,12 +360,13 @@ final class SupplierFeedSource implements ImportSource
 }
 ```
 
-`ProductRow` and `VariantRow` take the same values as the CSV columns, such as `allowBackorder` on `VariantRow` for the `allow_backorder` column. A product row with a single variant and no `optionNames` is a standard product. Three arguments decide what the import writes on a product that already exists:
+`ProductRow` and `VariantRow` take the same values as the CSV columns, such as `allowBackorder` on `VariantRow` for the `allow_backorder` column. A product row with a single variant and no `optionNames` is a standard product. Four arguments decide what the import writes on a product that already exists:
 
 | Argument | Default | Description |
 |----------|---------|-------------|
 | `ProductRow` `fields` | `null` | The CSV field names the source read, such as `['handle', 'name', 'price']`. An update writes these fields only and keeps the others, and `provides('price')` tells whether the row lists a field. `null` means every field. The stock follows `quantity` instead |
 | `ProductRow` `published` | `false` | `true` or `false` sets the visibility. `null` keeps the visibility of an existing product and makes a new product visible |
+| `ProductRow` `channels` | `[]` | Sales channel slugs, added to the product without removing the others. An empty array keeps the channels of an existing product and attaches a new product to the default channel |
 | `VariantRow` `quantity` | `0` | The stock at the default location. `null` leaves the stored stock unchanged |
 
 Register the source in the `boot()` method of a service provider:

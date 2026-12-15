@@ -303,6 +303,8 @@ A disabled method is no longer offered and can no longer be selected for a cart.
 
 Deleting a method sets `payment_method_id` to `null` on its orders, carts and payment transactions.
 
+The admin refuses to delete a method while an order uses it, soft-deleted orders included, or while an open cart (`completed_at` is `null`) holds a payment session with it. The check lives in the admin page only: `$method->delete()` in your own code is not checked.
+
 <Warning>
 Shopper captures, refunds and records provider webhooks through the payment method of the order. Once the method is deleted, its orders can no longer be captured or refunded from Shopper. Disable a method that customers have used instead of deleting it.
 </Warning>
@@ -412,7 +414,7 @@ The payment methods page checks one permission, `system.settings`, when it opens
 
 ## In the Admin
 
-Merchants manage payment methods under Settings, in the Selling group, as Payment methods (`/cpanel/setting/payment-methods`). The table shows the logo, title, driver (gray for `manual`, green for a configured driver, orange otherwise), the live or test mode of the driver, the zones, a status toggle and the date of the last change. The form asks for the title (labeled "Provider"), the driver, a provider documentation URL, the description and the instructions. A new method starts disabled: turn on its status toggle in the table. Zones are not set in this form: the zone form picks the payment methods of each zone. The setup guide of the dashboard marks its payment step as done once an enabled method exists. The [User Guide](/3.x/user-guide) walks through these screens.
+Merchants manage payment methods under Settings, in the Selling group, as Payment methods (`/cpanel/setting/payment-methods`). The table shows the logo, title, driver (gray for `manual`, green for a configured driver, orange otherwise), the live or test mode of the driver, the zones, a status toggle and the date of the last change. The form asks for the title (labeled "Provider"), the driver, a provider documentation URL, the description and the instructions. A new method starts disabled: turn on its status toggle in the table. Under the same conditions as deletion, the delete action is disabled and the driver field is locked and shows "Orders or a checkout in progress use this provider, so it can no longer change." Saving the form keeps the stored driver. Zones are not set in this form: the zone form picks the payment methods of each zone. The setup guide of the dashboard marks its payment step as done once an enabled method exists. The [User Guide](/3.x/user-guide) walks through these screens.
 
 ## From a Storefront
 

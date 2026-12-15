@@ -54,7 +54,7 @@ The driver exchanges the key and the secret for an OAuth access token with the c
 
 ## Enabling the Carrier
 
-Installing the package adds no carrier to the store. A merchant creates one under Settings, Carriers: name it `USPS` and pick USPS as its driver. The name sets the slug, `usps`, which must equal the driver code because the Store API finds the carrier of a live rate by that code, as [API-Connected Carrier](/3.x/carriers#api-connected-carrier) explains. Then add the carrier to each zone it serves, from the zone form, and keep it enabled. The [User Guide](/3.x/user-guide) walks through these screens.
+Installing the package adds no carrier to the store. A merchant creates one under Settings, Carriers: name it `USPS` and pick USPS as its driver. The name sets the slug, `usps`, which starts the IDs of its shipping options at checkout, as [API-Connected Carrier](/3.x/carriers#api-connected-carrier) explains. Then add the carrier to each zone it serves, from the zone form, and keep it enabled. The [User Guide](/3.x/user-guide) walks through these screens.
 
 The driver select lists every installed driver, whatever its `enabled` key says: USPS shows there once the package is installed, with a "Not configured" badge until the two credentials are filled in. Until then the carrier offers its shipping options in the zone, as a manual carrier does. Once the driver is configured, the carrier quotes USPS rates and no longer reads those options, so a USPS carrier needs no shipping option.
 

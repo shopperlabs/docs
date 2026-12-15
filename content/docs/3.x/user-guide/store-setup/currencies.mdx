@@ -51,7 +51,7 @@ The exchange rate is the only value you can edit: click the edit icon on a curre
 
 <Screenshot src="/images/v3/currencies-list.png" alt="The Currencies table with two rows selected and the bulk actions menu open." />
 
-There are no symbol position, separator or decimal settings. The admin formats amounts according to the admin language, and the number of decimals follows the currency: currencies without cents, such as JPY or XAF, are shown without decimals.
+There are no symbol position, separator or decimal settings. The admin formats amounts according to the admin language, and the number of decimals follows the currency: currencies without cents, such as JPY or XAF, are shown without decimals, and currencies with three decimals, such as KWD or TND, are shown with three.
 
 ## Common Currency Formats
 
@@ -76,7 +76,7 @@ If your store serves international customers, you may want to sell in additional
 You cannot add a new currency from the admin: the list is the one built into Shopper. A disabled currency no longer appears in the **Currencies** and **Default currency** choices of the General settings.
 
 <Warning>
-The admin lets you disable any currency, including your default currency, a store currency or the currency of a zone. Check where a currency is used before you disable it: once disabled, the Store API no longer accepts it.
+Your default currency and the currency of a zone cannot be disabled. Their row shows "Default currency or used by a zone, it cannot be disabled." under the name, their **Status** toggle is greyed out, and they cannot be selected for the bulk actions. To disable one, first choose another **Default currency** in the General settings, or another **Currency** for the zone. The other currencies of your store can still be disabled: check where a currency is used before you disable it, because the Store API no longer accepts it once disabled.
 </Warning>
 
 <Tip>

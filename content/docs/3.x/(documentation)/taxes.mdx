@@ -131,7 +131,7 @@ Rates are stored in the `sh_tax_rates` table:
 | `code` | string | yes | null | Machine-readable identifier (`FR_VAT_STANDARD`) |
 | `rate` | decimal(8,4) | no | `0` | Percentage, `20` means 20%, cast to a float |
 | `is_default` | boolean | no | `false` | Applies when no rule matches the item |
-| `is_combinable` | boolean | no | `false` | Stored and shown in the admin panel: `SystemTaxProvider` does not read it |
+| `is_combinable` | boolean | no | `false` | On a rate of a province zone, adds the rate of the country zone as a second tax line, see [Combinable Rates](#combinable-rates) |
 | `metadata` | jsonb | yes | null | Your own data, cast to an array |
 | `created_at` | timestamp | yes | null | Creation timestamp |
 | `updated_at` | timestamp | yes | null | Last update timestamp |
@@ -144,6 +144,56 @@ A rate belongs to its zone and holds the rules that select it:
 |---|---|---|
 | `taxZone()` | `BelongsTo` | The zone of the rate |
 | `rules()` | `HasMany` | The `TaxRateRule` records that apply this rate to some items |
+
+### Combinable Rates
+
+Some countries charge a province tax on top of the national one: an order shipped to British Columbia pays the 5% GST of Canada and the 7% PST of the province. When the rate a province zone applies to an item has `is_combinable` set, the system provider adds the rate that the country zone (the zone of the same country with no `province_code`) applies to the same item, and returns one tax line for each: the province rate first, then the country rate.
+
+This sets up Canada with a 5% GST and British Columbia with a 7% PST that combines with it:
+
+```php
+use Shopper\Core\Models\Contracts\TaxRate;
+use Shopper\Core\Models\Contracts\TaxZone;
+use Shopper\Core\Models\Country;
+
+$canada = Country::query()->where('cca2', 'CA')->firstOrFail();
+
+$canadaZone = resolve(TaxZone::class)::query()->create([
+    'country_id' => $canada->id,
+    'name' => 'Canada',
+    'is_tax_inclusive' => false,
+]);
+
+$britishColumbiaZone = resolve(TaxZone::class)::query()->create([
+    'country_id' => $canada->id,
+    'province_code' => 'CA-BC',
+    'name' => 'British Columbia',
+    'is_tax_inclusive' => false,
+]);
+
+resolve(TaxRate::class)::query()->create([
+    'tax_zone_id' => $canadaZone->id,
+    'name' => 'GST',
+    'code' => 'CA_GST',
+    'rate' => 5,
+    'is_default' => true,
+]);
+
+resolve(TaxRate::class)::query()->create([
+    'tax_zone_id' => $britishColumbiaZone->id,
+    'name' => 'PST',
+    'code' => 'CA_BC_PST',
+    'rate' => 7,
+    'is_default' => true,
+    'is_combinable' => true,
+]);
+```
+
+A line of 10000 cents shipped to `CA-BC` gets a PST line of 700 cents and a GST line of 500 cents, and the customer pays 11200 cents. The shipping of the cart is taxed the same way.
+
+The country rate is the one the country zone applies to the item: the rate a [rule](#tax-rate-rules) selects, or its default rate. When the country zone has no rate for the item, or the country has no zone without a province code, the province rate applies alone. A province rate without `is_combinable` replaces the country rate, as the 13% HST of Ontario does. `is_combinable` on a rate of a country zone has no effect, and the provider finds the country zone from the country code of the address, not from `parent_id`.
+
+The `is_tax_inclusive` flag of the province zone applies to both lines; [Inclusive vs Exclusive Taxes](#inclusive-vs-exclusive-taxes) shows how an inclusive price is split between them. Only `SystemTaxProvider` reads `is_combinable`: a [custom provider](#custom-tax-providers) assigned to the province zone computes every tax line of the item itself.
 
 ## Tax Rate Rules
 
@@ -280,6 +330,14 @@ total = line_total
 
 A line of 10000 cents at 20% VAT contains 10000 - 10000 / 1.2 = 1666.67, rounded to 1667 cents of tax, and 8333 cents before tax. The customer pays 10000 cents.
 
+When a [combinable rate](#combinable-rates) adds the country rate, the price contains both taxes, and the provider splits it over the sum of the rates, rounding each line to the nearest cent:
+
+```text
+tax = round(line_total * rate / (100 + sum_of_rates))
+```
+
+A price of 11200 cents in a tax-inclusive British Columbia zone contains 11200 * 7 / 112 = 700 cents of PST and 11200 * 5 / 112 = 500 cents of GST. With a single rate, the sum is that rate, which gives the amounts above.
+
 The cart pipeline exposes the flag as `taxInclusive` on its context, and the Store API as `tax_inclusive` on the cart, so a storefront can show "VAT included" or add the tax as a separate line at checkout.
 
 Shipping is taxed at the default rate of the zone, unless a [`shipping` rule](#rule-reference-types) selects another rate. In a tax-exclusive zone, its tax is added to the total like the tax of the lines: 500 cents of shipping at 10% adds 50 cents. In a tax-inclusive zone, the shipping amount already contains its tax, so the total does not change and `taxTotal` includes the tax it contains: 690 cents of shipping at 20% VAT contains 115 cents of tax.
@@ -331,11 +389,12 @@ Once the customer has opened a payment with a provider driver (any driver other 
 When a cart becomes an order, `Shopper\Cart\Actions\CreateOrderFromCartAction` calculates the cart one last time, then copies its taxes to the order (see [order conversion](/3.x/cart#order-conversion)):
 
 - the `tax_amount` of the order is the tax total of the cart, the tax on shipping included;
+- the `tax_inclusive` of the order records whether the cart prices included tax: the `is_tax_inclusive` flag of the zone, or the mode the payment session holds, `false` when no tax zone applies;
 - the `tax_amount` of each order item is the sum of the tax lines of its cart line, so the items add up to the `tax_amount` of the order minus the tax on shipping;
 - each tax line of a cart line becomes an `OrderTaxLine` attached to the order item, with its `code`, `name`, `rate`, `amount` and `tax_rate_id`;
 - each shipping tax line of the cart becomes an `OrderTaxLine` attached to the order itself, which `$order->taxLines` returns.
 
-The order keeps these values: editing or deleting a zone or a rate later does not change the orders already placed. Deleting a rate sets `tax_rate_id` to null on its tax lines and keeps the other columns. Tax lines are attached to order items and, for the shipping, to the order: the `taxLines` relation of an `OrderShipping` shipment stays empty.
+The order keeps these values: editing or deleting a zone or a rate later does not change the orders already placed. Deleting a rate sets `tax_rate_id` to null on its tax lines and keeps the other columns. A shipment (`OrderShipping`) has no tax lines: the tax on shipping stays on the order.
 
 The model is `Shopper\Core\Models\OrderTaxLine`, which implements the `Shopper\Core\Models\Contracts\OrderTaxLine` contract. Its `taxable()` relationship returns the order item, or the order for a shipping tax line, and `taxRate()` the rate it was computed from.
 
@@ -625,6 +684,7 @@ The Store API returns the taxes of a cart with its totals, all in cents:
 | Cart line | `tax_total` | The tax of the line |
 | Cart line | `tax_lines` | The tax lines of the line, each with `code`, `name`, `rate` and `amount` |
 | Order | `tax_amount` | The tax of the order, shipping included |
+| Order | `shipping_tax_total` | The part of `tax_amount` charged on shipping |
 
 For a line of 5000 cents in the French zone above, at 20% VAT included, the attributes of the line include:
 

@@ -5,7 +5,7 @@ description: Prices per currency on products and variants, the Price model, the 
 
 Shopper sets prices per currency on [products](/3.x/products) and [product variants](/3.x/product-variants). Each price is a row of the `prices` table, attached to its product or variant through a polymorphic relationship, with at most one row per currency. Shopper never converts a price from one currency to another: a store that sells in US dollars and euros sets a USD price and an EUR price on each Classic T-Shirt.
 
-Amounts are integers in cents. The [Money](/3.x/money) page covers that convention, zero-decimal currencies and formatting; this page covers where prices live, how to read and write them, and how Shopper decides the price a customer pays.
+Amounts are integers in cents. The [Money](/3.x/money) page covers that convention, zero-decimal and three-decimal currencies and formatting; this page covers where prices live, how to read and write them, and how Shopper decides the price a customer pays.
 
 The price stored on a product is the catalog price. The cart, the checkout and the Store API never read it directly: they ask a price resolver, which returns the catalog price by default. Replacing the resolver gives you customer group prices, B2B price lists or quantity tiers without changing the cart.
 

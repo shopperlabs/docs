@@ -259,8 +259,8 @@ interface Inventory extends Entity {
   priority: number
   latitude: number
   longitude: number
-  country_id: ResourceId
-  country?: Country
+  country_id: ResourceId | null
+  country?: Country | null
   histories?: InventoryHistory[]
 }
 ```
@@ -272,7 +272,7 @@ interface Inventory extends Entity {
 ```ts
 interface InventoryHistory extends Entity {
   quantity: number
-  old_quantity: number | null
+  old_quantity: number
   event: string | null
   description: string | null
   user_id: ResourceId | null

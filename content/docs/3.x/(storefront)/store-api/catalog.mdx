@@ -41,9 +41,9 @@ The API never returns a record the merchant has not made public. Each endpoint a
 | Brands | The brand is enabled. |
 | Tags | Always. |
 | Attributes | The attribute is enabled, marked filterable, and of type `checkbox`, `colorpicker` or `select`. |
-| Reviews | The review is approved. |
+| Reviews | The review is approved, and its product is published and sold on the channel of the request. |
 
-The sales channel comes from the `X-Shopper-Channel` header, or the default channel of the API, as described in [Request headers](/3.x/store-api#request-headers). It filters products only: the product listing, the product page, and the products embedded with `include=products` or counted with `products_count`. Categories, collections, brands, tags and reviews stay the same for every channel. The [Channels](/3.x/channels#what-the-channel-changes) page lists what the channel changes.
+The sales channel comes from the `X-Shopper-Channel` header, or the default channel of the API, as described in [Request headers](/3.x/store-api#request-headers). It filters products and their reviews: the product listing, the product page, the products embedded with `include=products` or counted with `products_count`, and the review endpoints. Categories, collections, brands and tags stay the same for every channel. The [Channels](/3.x/channels#what-the-channel-changes) page lists what the channel changes.
 
 A show endpoint answers `404 Not Found` for a record the visitor cannot see, exactly as for a slug that does not exist:
 
@@ -109,7 +109,7 @@ The product listing powers the shop page, the category pages, the search results
 </Field>
 
 <Field name="filter[option]" type="string">
-  Key or label of an attribute value, such as `42` or `Black`. Keeps the products with a variant that carries the value, or with the value set on the product, whatever the attribute. See [Attributes](#attributes).
+  Key or label of an attribute value, such as `42` or `Black`. Keeps the products with the value set on the product, whatever the attribute, if the attribute is enabled. Variant values count only for a product without attribute values of its own, such as an imported one. See [Attributes](#attributes).
 </Field>
 
 <Field name="filter[currency]" type="string">
@@ -450,7 +450,7 @@ The includes add related records, or extra attributes computed on demand:
 | `tags` | The tags of the product. |
 | `variants` | The variants of a variant product, with their prices, stock and option values. |
 | `options` | The `options` attribute: the attributes and values the product uses. |
-| `relatedProducts` | The related products that are published and in the sales channel, with their stock and `price_range`. |
+| `relatedProducts` | The related products that are published and in the sales channel, with their stock and `price_range`, up to `pagination.max_per_page` products (100 by default), as described in [Includes](/3.x/store-api/json-api#includes). |
 | `rating` | The `rating` and `reviews_count` attributes, from the approved reviews. |
 | `price_range` | Listing only: `meta.price_range`, the lowest and highest price of the products that match the filters. See [Price filters and sorting](#price-filters-and-sorting). |
 
@@ -951,7 +951,7 @@ A category page shows the category name, its description, a breadcrumb and the p
 <Params title="Query parameters">
 
 <Field name="include" type="string">
-  Comma-separated list of `parent`, `children`, `ancestors`, `products` and `products_count`. `parent` and `children` return enabled categories only. `products` embeds the published products assigned to the category itself, without pagination.
+  Comma-separated list of `parent`, `children`, `ancestors`, `products` and `products_count`. `parent` and `children` return enabled categories only. `products` embeds the published products assigned to the category itself, up to `pagination.max_per_page` products (100 by default), as described in [Includes](/3.x/store-api/json-api#includes).
 </Field>
 
 <Field name="fields[categories]" type="string">
@@ -1050,7 +1050,7 @@ The listing returns every visible category of every level in one flat list. `pos
 </Field>
 
 <Field name="include" type="string">
-  Comma-separated list of `parent`, `children`, `ancestors`, `products` and `products_count`. `parent` and `children` return enabled categories only. `products` embeds the published products assigned to the category itself, without pagination.
+  Comma-separated list of `parent`, `children`, `ancestors`, `products` and `products_count`. `parent` and `children` return enabled categories only. `products` embeds the published products assigned to the category itself, up to `pagination.max_per_page` products (100 by default), as described in [Includes](/3.x/store-api/json-api#includes).
 </Field>
 
 <Field name="fields[categories]" type="string">
@@ -1174,7 +1174,7 @@ Collections group products for a campaign or a theme, such as "Gift Ideas" or "W
 <Params title="Query parameters">
 
 <Field name="include" type="string">
-  `products` embeds the published products of the collection in the sales channel, without pagination.
+  `products` embeds the published products of the collection in the sales channel, up to `pagination.max_per_page` products (100 by default), as described in [Includes](/3.x/store-api/json-api#includes).
 </Field>
 
 <Field name="fields[collections]" type="string">
@@ -1256,7 +1256,7 @@ The API answers `200 OK` with the collection and its products in `included`:
 
 </Endpoint>
 
-`type` is `manual` when the merchant picks the products, or `auto` when rules select them. See [Collection types](/3.x/collections#collection-types). The products embedded with `include=products` are published and in the sales channel, but they come without pagination, stock, `price_range` or `calculated_price`. For the product grid of a collection page, call the product listing with `filter[collection]=gift-ideas`.
+`type` is `manual` when the merchant picks the products, or `auto` when rules select them. See [Collection types](/3.x/collections#collection-types). The products embedded with `include=products` are published and in the sales channel, but they come without stock, `price_range` or `calculated_price`, up to `pagination.max_per_page` products (100 by default), as described in [Includes](/3.x/store-api/json-api#includes). For the product grid of a collection page, call the product listing with `filter[collection]=gift-ideas`.
 
 The collection listing accepts `filter[name]` (partial match), `sort=name`, `include=products` and the pagination parameters.
 
@@ -1273,7 +1273,7 @@ The collection listing accepts `filter[name]` (partial match), `sort=name`, `inc
 </Field>
 
 <Field name="include" type="string">
-  `products` embeds the published products of each collection in the sales channel, without pagination.
+  `products` embeds the published products of each collection in the sales channel, up to `pagination.max_per_page` products (100 by default), as described in [Includes](/3.x/store-api/json-api#includes).
 </Field>
 
 <Field name="fields[collections]" type="string">
@@ -1392,7 +1392,7 @@ A brand page shows the brand name, its logo, its website and its products.
 <Params title="Query parameters">
 
 <Field name="include" type="string">
-  `products` embeds the published products of the brand in the sales channel, without pagination.
+  `products` embeds the published products of the brand in the sales channel, up to `pagination.max_per_page` products (100 by default), as described in [Includes](/3.x/store-api/json-api#includes).
 </Field>
 
 <Field name="fields[brands]" type="string">
@@ -1442,7 +1442,7 @@ The API answers `200 OK` with the brand:
 
 </Endpoint>
 
-`thumbnail` is the brand logo as a media object, or `null`. The brand endpoints accept `filter[name]` (partial match), `sort=name` or `sort=position`, and `include=products`, which embeds the published products of the brand in the sales channel, with their stock but without pagination. For a paginated grid, call the product listing with `filter[brand]=maison-cuir`.
+`thumbnail` is the brand logo as a media object, or `null`. The brand endpoints accept `filter[name]` (partial match), `sort=name` or `sort=position`, and `include=products`, which embeds the published products of the brand in the sales channel, with their stock, up to `pagination.max_per_page` products (100 by default), as described in [Includes](/3.x/store-api/json-api#includes). For a paginated grid, call the product listing with `filter[brand]=maison-cuir`.
 
 <Endpoint id="get-store-brands" method="GET" path="/store/brands" auth="public">
 
@@ -1457,7 +1457,7 @@ The API answers `200 OK` with the brand:
 </Field>
 
 <Field name="include" type="string">
-  `products` embeds the published products of each brand in the sales channel, without pagination.
+  `products` embeds the published products of each brand in the sales channel, up to `pagination.max_per_page` products (100 by default), as described in [Includes](/3.x/store-api/json-api#includes).
 </Field>
 
 <Field name="fields[brands]" type="string">
@@ -1576,7 +1576,7 @@ Tags label products across categories, such as "vegan" or "new-season".
 </Field>
 
 <Field name="include" type="string">
-  `products` embeds the published products of each tag in the sales channel, without pagination.
+  `products` embeds the published products of each tag in the sales channel, up to `pagination.max_per_page` products (100 by default), as described in [Includes](/3.x/store-api/json-api#includes).
 </Field>
 
 <Field name="fields[tags]" type="string">
@@ -1728,7 +1728,7 @@ The API answers `200 OK` with a page of attributes and their values:
 
 </Endpoint>
 
-When the visitor ticks a value, pass its `key` or its `value` to `filter[option]` on the product listing. Several values in one filter mean OR, so `filter[option]=42,43` keeps the products available in size 42 or 43. The filter does not know which attribute a value belongs to, and it cannot require two values at once: `filter[option]=42,Black` returns the products in size 42 or in black, not the black ones in size 42. A product matches when one of its variants carries the value, whatever the stock of that variant. Encode a hex key in the URL, `%23000000` for `#000000`, or send the label instead.
+When the visitor ticks a value, pass its `key` or its `value` to `filter[option]` on the product listing. Several values in one filter mean OR, so `filter[option]=42,43` keeps the products available in size 42 or 43. The filter does not know which attribute a value belongs to, and it cannot require two values at once: `filter[option]=42,Black` returns the products in size 42 or in black, not the black ones in size 42. A product matches when the value is set on the product, whatever the stock of its variants. A product without attribute values of its own, such as an imported one, matches through the values of its variants instead. A value of a disabled attribute never matches. Encode a hex key in the URL, `%23000000` for `#000000`, or send the label instead.
 
 `values` lists every value of the attribute, including values no visible product uses, so a facet can lead to an empty result. The values come in no set order: sort them by `position` before showing them. The listing accepts `filter[name]` (partial match), `sort=name` and the pagination parameters, without includes. The [Attributes](/3.x/attributes#searchable-and-filterable-attributes) page explains how a merchant makes an attribute filterable.
 
@@ -1738,14 +1738,14 @@ Reviews give a product page its stars, its rating summary and the comments of bu
 
 ### Reviews of a Product
 
-The reviews of a product are paginated, newest first, and the response adds the rating summary of the product in `meta`. The product must be published, or the API answers `404`.
+The reviews of a product are paginated, newest first, and the response adds the rating summary of the product in `meta`. The product must be published and sold on the channel of the request, or the API answers `404`.
 
 <Endpoint id="get-store-products-slug-reviews" method="GET" path="/store/products/{slug}/reviews" auth="public">
 
 <Params title="Path parameters">
 
 <Field name="slug" type="string" required>
-  Slug of a published product, such as `classic-leather-sneakers`.
+  Slug of a published product of the channel, such as `classic-leather-sneakers`.
 </Field>
 
 </Params>
@@ -1842,7 +1842,7 @@ The API answers `200 OK`. The summary in `meta` counts every approved review of 
 
 | Status | Code | When |
 |--------|------|------|
-| 404 | `not_found` | No published product with this slug |
+| 404 | `not_found` | No published product with this slug on the channel of the request |
 | 422 | `filter_too_wide` | A filter has more than 50 values |
 | 400 | `bad_request` | An unknown filter or sort, or any include |
 
@@ -1850,7 +1850,7 @@ The API answers `200 OK`. The summary in `meta` counts every approved review of 
 
 </Endpoint>
 
-`average_rating` is rounded to one decimal, and `null` when the product has no approved review. `rating_distribution` always has the five keys, so a storefront draws the bars without checking for missing ratings. `author` is `null` when the author account no longer exists. The endpoint accepts `filter[rating]` (exact), `sort=created_at` or `sort=rating` with `-` for descending (the default is `-created_at`), and the pagination parameters.
+`average_rating` is rounded to one decimal, and `null` when the product has no approved review. `rating_distribution` always has the five keys, so a storefront draws the bars without checking for missing ratings. `author` is `null` when the author account no longer exists, and `author.avatar` is `null` when the author has not uploaded a photo. The endpoint accepts `filter[rating]` (exact), `sort=created_at` or `sort=rating` with `-` for descending (the default is `-created_at`), and the pagination parameters.
 
 For the stars on a product card, `include=rating` on the product listing is cheaper: it adds `rating` and `reviews_count` to each product without reading the reviews.
 
@@ -1868,7 +1868,7 @@ A home page testimonials block shows the most recent reviews of the whole shop.
 
 </Params>
 
-`/store/reviews` returns the latest approved reviews, newest first, capped at 20 by `reviews.latest_limit` in `config/shopper/api.php`:
+`/store/reviews` returns the latest approved reviews of the published products of the channel, newest first, capped at 20 by `reviews.latest_limit` in `config/shopper/api.php`:
 
 ```bash title="Request"
 curl http://localhost:8000/store/reviews \

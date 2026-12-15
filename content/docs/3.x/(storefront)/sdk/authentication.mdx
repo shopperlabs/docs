@@ -40,7 +40,7 @@ The client keeps this ID in memory only, until the next login or logout. Your st
 
 ## Logging In
 
-`login()` takes the email, the password and the same optional `cart_id`. Like `register()`, it stores the token and sets `getCartId()`. Without `cart_id`, `getCartId()` gives the latest open cart of the customer, or `null` when there is none. The login form sends the email, the password and the guest cart:
+`login()` takes the email, the password and the same optional `cart_id`. Like `register()`, it stores the token and sets `getCartId()`. Without `cart_id`, `getCartId()` gives the latest open cart of the customer on the sales channel of the client, or `null` when there is none. The login form sends the email, the password and the guest cart:
 
 ```ts
 const customer = await sdk.auth.login({

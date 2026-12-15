@@ -205,7 +205,7 @@ $result = $payments->refund(
 
 The service stores the key in the `idempotency_key` column of the refund transaction, unique per order, and passes it to the driver in `$context['idempotency_key']`. A call that repeats a key already recorded on the order returns the state of that refund without calling the provider, so a double submit or a retried job refunds once. Repeating a key with another amount throws a `PaymentException`, and a refund that failed keeps its key: use a new key to try again. Without a key, the service generates a UUID, so every call is a new refund. Call `refund()` outside any open database transaction: the service locks the order and reads the refunds on file, and on MySQL a transaction opened earlier would read them from a stale snapshot.
 
-When the refunds reach the captured amount, the payment status moves to Refunded, otherwise to Partially refunded. A fully refunded order also gives its discounts back to their [campaign budgets](/3.x/campaigns#budgets). The reason is a `Shopper\Payment\Enum\RefundReason` case (`RequestedByCustomer`, `Duplicate` or `Fraudulent`) or `null`. The service stores its value under `reason` in the `metadata` of the refund transaction, where the admin panel reads it, and passes the value to the driver: Stripe sends `requested_by_customer`, `duplicate` or `fraudulent` as the reason of its refund. A manual payment may have no reference to read: pass the order number when `getLatestReference()` returns `null`, as the admin panel does.
+When the refunds reach the captured amount, the payment status moves to Refunded, otherwise to Partially refunded, and each move dispatches `OrderRefunded`. A fully refunded order also gives its discounts back to their [campaign budgets](/3.x/campaigns#budgets). The reason is a `Shopper\Payment\Enum\RefundReason` case (`RequestedByCustomer`, `Duplicate` or `Fraudulent`) or `null`. The service stores its value under `reason` in the `metadata` of the refund transaction, where the admin panel reads it, and passes the value to the driver: Stripe sends `requested_by_customer`, `duplicate` or `fraudulent` as the reason of its refund. A manual payment may have no reference to read: pass the order number when `getLatestReference()` returns `null`, as the admin panel does.
 
 The admin form and your own screens read what can still be refunded from the service. `refundableAmount()` returns the amount in cents that `refund()` accepts at most, and `capturedTotal()` the sum of the successful captures, or the order total when none is recorded:
 
@@ -215,13 +215,13 @@ $refundable = $payments->refundableAmount($order);
 $collected = $payments->capturedTotal($order);
 ```
 
-The service records a `refund` transaction and does not create an `OrderRefund` record, whether your code or the Refund action calls it. [Order Refunds](#order-refunds) shows how to keep one.
+The service records a `refund` transaction and its `OrderRefund` record, whether your code or the Refund action calls it, as described in [Order Refunds](#order-refunds).
 
 #### Pending Refunds
 
 Some providers accept a refund and settle it later. A driver reports such a refund by returning `PaymentResult::pendingRefund()` with the provider's refund ID. The service then records the `refund` transaction as `pending` and leaves the payment status as it is, and the pending amount counts against the refundable balance until the refund settles. `$result->isPending()` returns `true` for that answer, and for a refund answered with the status `requires_action`.
 
-The provider reports the outcome through its webhooks. A `Refunded` result that carries the same refund ID marks the transaction successful and moves the payment status to Partially refunded or Refunded. A `RefundFailed` result marks it failed, gives its amount back to the refundable balance and dispatches `PaymentFailed`. When the webhook does not come, `shopper:payments:reconcile --pull` asks the drivers that can read a refund for its state, as described in [Reconciling Payments](#reconciling-payments).
+The provider reports the outcome through its webhooks. A `Refunded` result that carries the same refund ID marks the transaction successful and moves the payment status to Partially refunded or Refunded, which dispatches `OrderRefunded`. A `RefundFailed` result marks it failed, gives its amount back to the refundable balance and dispatches `PaymentFailed`. When the webhook does not come, `shopper:payments:reconcile --pull` asks the drivers that can read a refund for its state, as described in [Reconciling Payments](#reconciling-payments).
 
 ### Cancelling a Payment
 
@@ -325,7 +325,7 @@ A change to the cart that affects an open session, such as a new quantity or ano
 | `409` | `payment_session_in_progress` | Another call holds the cart, retry after the `Retry-After` header (3 seconds) |
 | `503` | `payment_provider_unavailable` | The provider did not answer or cannot release the payment yet, retry after the `Retry-After` header (5 seconds) |
 
-Completing the cart checks the session against the cart. A method whose driver is not `manual` needs a session (`422 payment_session_required`), and the session must match the cart total and currency (`422 payment_session_mismatch`). The order is created with an `initiate` transaction that carries the session reference, then Shopper applies the provider events that arrived before the order, and queues a provider check when `pull_on_completion` is on. When a product runs out of stock after the payment was collected, Shopper refunds or cancels the payment and answers `422 payment_released`. Completing a completed cart again returns its order with `200` instead of `201`. [Order Conversion](/3.x/cart#order-conversion) describes how the cart becomes an order.
+Completing the cart checks the session against the cart. A method whose driver is not `manual` needs a session (`422 payment_session_required`) unless the cart total is zero, and the session must match the cart total and currency (`422 payment_session_mismatch`). A cart whose total is zero completes without a session, with any method, and its order is created with the payment Paid, which dispatches `OrderPaid`. The order is created with an `initiate` transaction that carries the session reference, then Shopper applies the provider events that arrived before the order, and queues a provider check when `pull_on_completion` is on. When a product runs out of stock after the payment was collected, Shopper refunds or cancels the payment and answers `422 payment_released`. Completing a completed cart again returns its order with `200` instead of `201`. [Order Conversion](/3.x/cart#order-conversion) describes how the cart becomes an order.
 
 ## Data Transfer Objects
 
@@ -415,7 +415,7 @@ The enum allows these moves, and the service skips a move the enum does not allo
 | Paid | Refunded | A refund reaches the captured amount |
 | Partially refunded | Partially refunded or Refunded | Another refund succeeds |
 
-The enum allows no move out of Refunded and Voided, and a failed authorization, capture or refund dispatches `PaymentFailed`. A failure leaves the status as it is, with one exception: a `RefundFailed` webhook for a refund the provider had confirmed marks that refund failed, and the payment status steps back from Refunded or Partially refunded to what the remaining refunds give, Paid when none is left. That step is written outside the enum and dispatches no `OrderPaid`, and an order in processing whose items are all delivered then moves to Completed. The order status has its own state machine, described on [Orders](/3.x/orders).
+The enum allows no move out of Refunded and Voided, and a failed authorization, capture or refund dispatches `PaymentFailed`. A failure leaves the status as it is, with one exception: a `RefundFailed` webhook for a refund the provider had confirmed marks that refund failed, and the payment status takes what the remaining refunds give: Partially refunded, or Paid when none is left. A change of status is written outside the enum, and an order in processing whose items are all delivered then moves to Completed. Shopper then dispatches `OrderRefundFailed` and no `OrderPaid`, even when the status stays Partially refunded. The order status has its own state machine, described on [Orders](/3.x/orders).
 
 ## Transaction Model
 
@@ -439,12 +439,13 @@ Transactions are stored in the `sh_payment_transactions` table (`sh_` is the def
 | `notes` | text, nullable | Message returned by the driver |
 | `metadata` | jsonb, nullable | Custom data, and the `reason` of a refund |
 | `order_id` | bigint, nullable | Foreign key to the order |
+| `order_refund_id` | bigint, nullable | Foreign key to the `OrderRefund` of a refund transaction |
 | `payment_method_id` | bigint, nullable | Foreign key to the payment method |
 | `user_id` | bigint, nullable | The admin user or customer who made the call, `null` for provider events |
 | `created_at` | timestamp | Creation time |
 | `updated_at` | timestamp | Last update time |
 
-The model has `order()` and `paymentMethod()` relationships.
+The model has `order()`, `orderRefund()` and `paymentMethod()` relationships.
 
 ### Enums
 
@@ -465,7 +466,7 @@ The `initiate` transaction a Store API checkout records when the order is create
 
 ## Order Refunds
 
-`Shopper\Core\Models\OrderRefund` is the refund record of an order, the one the dashboard and the Store API read. The payment service does not write it: your application creates it when it refunds an order.
+`Shopper\Core\Models\OrderRefund` is the record of one refund of an order, the one the Store API returns with `include=refunds`. The payment service writes one for each `refund` transaction, whether the refund comes from the Refund action of the admin panel, from your code or from the provider's dashboard through its webhook, and stores its ID in the `order_refund_id` column of the transaction.
 
 Refunds are stored in the `sh_order_refunds` table:
 
@@ -496,43 +497,21 @@ Refunds are stored in the `sh_order_refunds` table:
 | `Rejected` | `rejected` | Rejected |
 | `Cancelled` | `cancelled` | Cancelled |
 
-`OrderRefundStatus::settled()` returns `Partial_Refund` and `Refunded`, the refunds where money went back to the customer. The dashboard subtracts the settled refunds from the revenue of their period and currency.
+`OrderRefundStatus::settled()` returns `Partial_Refund` and `Refunded`, the refunds where money went back to the customer. The dashboard does not read these records: it subtracts the successful `refund` transactions, as described in [Dashboard](/3.x/dashboard#widgets).
 
-Create the record after a successful refund. A [pending refund](#pending-refunds) gets the `Pending` status, and a settled one the status that matches the order's new payment status:
+The status of the record follows its transaction: `Pending` while the provider has not settled a [pending refund](#pending-refunds), `Refunded` once the refund succeeds, and `Rejected` when the driver refuses it or a `RefundFailed` webhook marks it failed, even after the provider had confirmed it. Each record is one refund, so a partial refund is `Refunded` too: the payment status of the order tells whether the order is partially or fully refunded. `amount` and `currency` come from the transaction, and `reason` holds the `RefundReason` value passed to `refund()`. A webhook that reports the refund before `refund()` returns updates the same record, so a refund never gets two.
+
+The model has `order()` and `customer()` relationships, and the order a `refunds()` relationship that returns every refund of the order. This sums the money given back on an order:
 
 ```php
 use Shopper\Core\Enum\OrderRefundStatus;
-use Shopper\Core\Enum\PaymentStatus;
-use Shopper\Core\Models\OrderRefund;
-use Shopper\Payment\Enum\RefundReason;
 
-$result = $payments->refund(
-    order: $order,
-    reference: $reference,
-    amount: 2999,
-    reason: RefundReason::RequestedByCustomer,
-    idempotencyKey: $refundKey,
-);
-
-if ($result->success) {
-    OrderRefund::query()->create([
-        'order_id' => $order->id,
-        'user_id' => $order->customer_id,
-        'amount' => 2999,
-        'currency' => $order->currency_code,
-        'reason' => RefundReason::RequestedByCustomer->value,
-        'status' => match (true) {
-            $result->isPending() => OrderRefundStatus::Pending,
-            $order->refresh()->payment_status === PaymentStatus::Refunded => OrderRefundStatus::Refunded,
-            default => OrderRefundStatus::Partial_Refund,
-        },
-    ]);
-}
+$refunded = $order->refunds
+    ->where('status', OrderRefundStatus::Refunded)
+    ->sum('amount');
 ```
 
-A pending refund that fails later dispatches `PaymentFailed` with the `refund` transaction type. One that succeeds dispatches no event: the status of its `refund` transaction, whose `reference` is the provider's refund ID, tells you when to move the record to its settled status.
-
-The model has `order()` and `customer()` relationships, and the order a `refund()` relationship that returns one refund. Query every refund of an order with `OrderRefund::query()->where('order_id', $order->id)`. The model cannot be swapped, as listed in [Models You Cannot Swap](/3.x/models#models-you-cannot-swap).
+The model cannot be swapped, as listed in [Models You Cannot Swap](/3.x/models#models-you-cannot-swap).
 
 ## Capture Methods
 
@@ -577,7 +556,7 @@ Shopper applies each action to the order that holds the reference in its transac
 | `Authorized` | Records an `authorize` transaction and moves the payment status to Authorized |
 | `Captured` | Records a `capture` transaction and moves the payment status to Paid |
 | `Refunded` | Settles the pending refund with the same refund ID, or records a successful `refund` transaction, moves the payment status to Partially refunded or Refunded, and gives a fully refunded order's discounts back to their campaign budgets |
-| `RefundFailed` | Marks the refund failed, or records a failed `refund` transaction, gives its amount back to the refundable balance, steps the payment status back when the refund had been confirmed, and dispatches `PaymentFailed` |
+| `RefundFailed` | Marks the refund failed, or records a failed `refund` transaction, gives its amount back to the refundable balance and dispatches `PaymentFailed`. For a refund the provider had confirmed, it also sets the payment status from the remaining refunds and dispatches `OrderRefundFailed` |
 | `Canceled` | Records a `cancel` transaction, moves the payment status to Voided and cancels the order when it is not paid and can be cancelled, which dispatches `OrderCancelled` |
 | `Failed` | On an order still pending payment, records a failed transaction and dispatches `PaymentFailed` |
 | `Ignored` | Nothing |
@@ -838,7 +817,7 @@ final class MollieDriver extends Driver
 
     private function toMollie(int $amount, string $currency): array
     {
-        $decimals = is_no_division_currency($currency) ? 0 : 2;
+        $decimals = currency_decimals($currency);
 
         return [
             'currency' => $currency,
@@ -848,7 +827,7 @@ final class MollieDriver extends Driver
 
     private function fromMollie(array $amount): int
     {
-        $decimals = is_no_division_currency($amount['currency']) ? 0 : 2;
+        $decimals = currency_decimals($amount['currency']);
 
         return (int) round((float) $amount['value'] * (10 ** $decimals));
     }
@@ -876,7 +855,7 @@ final class MollieDriver extends Driver
 }
 ```
 
-Mollie's payment webhook posts only the payment ID. The driver reads the payment from Mollie's API with its key, so a forged request cannot report a status Mollie does not hold. Amounts go to Mollie as decimal strings, using the [zero-decimal currency](/3.x/money#zero-decimal-currencies) list to place the decimal point. Mollie takes ISK without decimals, which Shopper stores in cents, so the driver rounds it to whole units.
+Mollie's payment webhook posts only the payment ID. The driver reads the payment from Mollie's API with its key, so a forged request cannot report a status Mollie does not hold. Amounts go to Mollie as decimal strings, using `currency_decimals()`, described in [Three-Decimal Currencies](/3.x/money#three-decimal-currencies), to place the decimal point. Mollie takes ISK without decimals, which Shopper stores in cents, so the driver rounds it to whole units.
 
 ### Step 2: Register the Driver
 
@@ -972,6 +951,8 @@ The payment package and the core dispatch these events:
 | Event | Namespace | When |
 |-------|-----------|------|
 | `OrderPaid` | `Shopper\Core\Events\Orders` | The payment status becomes Paid |
+| `OrderRefunded` | `Shopper\Core\Events\Orders` | The payment status becomes Partially refunded or Refunded |
+| `OrderRefundFailed` | `Shopper\Core\Events\Orders` | The provider takes back a refund it had confirmed |
 | `PaymentFailed` | `Shopper\Payment\Events` | An authorization, a capture or a refund fails |
 | `OrderCancelled` | `Shopper\Core\Events\Orders` | The provider cancels the payment of an order that is not paid |
 | `PaymentOrphaned` | `Shopper\Core\Events\Payments` | A collected payment still has no order |
@@ -993,7 +974,7 @@ The admin panel checks these permissions on the payment screens:
 
 ## In the Admin
 
-Merchants manage payment methods under Settings, Payment methods: the list shows each method with its driver, green when the driver is configured, and its Live or Test mode, and the form offers every registered driver, marked "Not configured" when its credentials are missing. On an order pending payment, Mark as paid sets the payment status to Paid for a payment collected outside Shopper, such as cash on delivery, and moves a new order to processing. On an authorized order, Capture payment captures the payment with the order's latest successful reference. On a paid or partially refunded order whose driver supports refunds, Refund opens a form with the amount, filled with `refundableAmount()` and limited to it, and a reason, then calls `refund()` with `getLatestReference()`, or the order number for a manual payment without a reference, and an idempotency key generated when the form opens, so a double submit refunds once. The order summary lists the successful and pending refunds of the order, then the net collected amount: `capturedTotal()` minus the successful refunds. The [User Guide](/3.x/user-guide) walks through these screens.
+Merchants manage payment methods under Settings, Payment methods: the list shows each method with its driver, green when the driver is configured, and its Live or Test mode, and the form offers every registered driver, marked "Not configured" when its credentials are missing. On an order whose payment is pending or voided, Mark as paid sets the payment status to Paid for a payment collected outside Shopper, such as cash on delivery, and moves a new order to processing. On an authorized order that still has its payment method, Capture payment captures the payment with the order's latest successful reference. On a paid or partially refunded order whose driver supports refunds, Refund opens a form with the amount, filled with `refundableAmount()` and limited to it, and a reason, then calls `refund()` with `getLatestReference()`, or the order number for a manual payment without a reference, and an idempotency key generated when the form opens, so a double submit refunds once. The order summary lists the successful and pending refunds of the order, then the net collected amount: `capturedTotal()` minus the successful refunds. The [User Guide](/3.x/user-guide) walks through these screens.
 
 ## From a Storefront
 
@@ -1006,6 +987,6 @@ The Store API exposes the checkout payment flow and the provider webhooks under 
 | `POST /store/carts/{cartId}/payment-session` | Open or resume the payment session, as described in [Payment Sessions](#payment-sessions) |
 | `POST /store/carts/{cartId}/complete` | Place the order |
 | `POST /store/webhooks/{driver}` | Receive the provider's webhooks |
-| `GET /store/customers/me/orders/{orderId}?include=refund` | An order of the signed-in customer with its refund (`status`, `amount`, `currency`, `reason`, `created_at`) |
+| `GET /store/customers/me/orders/{orderId}?include=refunds` | An order of the signed-in customer with its refunds (`status`, `amount`, `currency`, `reason`, `created_at`) |
 
 The Store API does not expose payment transactions or refunding. The Store API [Checkout](/3.x/store-api/checkout) guide covers the payment session and the completion of a cart.

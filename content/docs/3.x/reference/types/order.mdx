@@ -7,14 +7,18 @@ The types of this page describe an order once the cart is placed. The Store API 
 
 ## Order
 
-`Order` is a placed order, returned by `POST /store/carts/{cartId}/complete`, `GET /store/orders/{orderId}`, `GET /store/customers/me/orders` and `GET /store/customers/me/orders/{orderId}`. Every amount is in cents. `price_amount` is the amount charged, with shipping and tax; `total` covers the lines after their discounts, without shipping, for a "Subtotal" row. The relations come through `include`: `items`, `shippingAddress`, `billingAddress`, `paymentMethod`, `shippings` and `refund`. `parent_order_id` and `children` link the orders of a split order. See [The Order Resource](/3.x/store-api/orders#the-order-resource). This is the definition:
+`Order` is a placed order, returned by `POST /store/carts/{cartId}/complete`, `GET /store/orders/{orderId}`, `GET /store/customers/me/orders` and `GET /store/customers/me/orders/{orderId}`. Every amount is in cents. `price_amount` is the amount charged, with shipping and tax; `total` covers the lines after their discounts, without shipping, for a "Subtotal" row. The relations come through `include`: `items`, `shippingAddress`, `billingAddress`, `paymentMethod`, `shippings` and `refunds`. `parent_order_id` and `children` link the orders of a split order. See [The Order Resource](/3.x/store-api/orders#the-order-resource). This is the definition:
 
 ```ts
 interface Order extends Entity {
   number: string
   price_amount: number
   tax_amount: number | null
+  tax_inclusive?: boolean | null
   shipping_amount?: number | null
+  shipping_tax_total?: number
+  shipping_carrier_name?: string | null
+  shipping_service_name?: string | null
   total?: number
   notes: string | null
   currency_code: string
@@ -44,7 +48,7 @@ interface Order extends Entity {
   items?: OrderItem[]
   shippings?: OrderShipping[]
   children?: Order[]
-  refund?: OrderRefund
+  refunds?: OrderRefund[]
 }
 ```
 
@@ -136,11 +140,11 @@ enum FulfillmentStatus {
 
 ## OrderAddress
 
-`OrderAddress` is the shipping or the billing address of an order, a copy of the address made at checkout, returned with `include=shippingAddress` and `include=billingAddress`. The country comes as its name, `country_name`. This is the definition:
+`OrderAddress` is the shipping or the billing address of an order, a copy of the address made at checkout, returned with `include=shippingAddress` and `include=billingAddress`. The country comes as its name, `country_name`. `first_name` is `null` when the checkout address had none, and `full_name` is then the last name. This is the definition:
 
 ```ts
 interface OrderAddress extends Entity {
-  first_name: string
+  first_name: string | null
   last_name: string
   full_name: string
   street_address: string
@@ -176,7 +180,6 @@ interface OrderShipping extends Entity {
   carrier?: Carrier
   items?: OrderItem[]
   events?: OrderShippingEvent[]
-  taxLines?: OrderTaxLine[]
 }
 ```
 
@@ -219,7 +222,7 @@ interface OrderShippingEvent {
 
 ## OrderRefund
 
-`OrderRefund` is the refund of an order, returned with `include=refund`. `amount` is in cents, in the currency of `currency`. See [Order Refunds](/3.x/payments#order-refunds). This is the definition:
+`OrderRefund` is one refund of an order, returned in `refunds` with `include=refunds`. `amount` is in cents, in the currency of `currency`. See [Order Refunds](/3.x/payments#order-refunds). This is the definition:
 
 ```ts
 interface OrderRefund extends Entity {

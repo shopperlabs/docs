@@ -234,7 +234,7 @@ The Tags page sits under Products in the sidebar. It lists tags with their name,
 
 ## From a Storefront
 
-`GET /store/tags` returns a paginated list of the tags of the store with their `name`, `slug`, `created_at` and `updated_at`, and their public ID as `id`. It filters by name with `filter[name]` (a partial match), sorts with `sort=name`, and with `include=products` returns the published products of each tag, restricted to the channel of the request when one is resolved. The JavaScript SDK calls it with `tag.list()`. There is no endpoint for a single tag.
+`GET /store/tags` returns a paginated list of the tags of the store with their `name`, `slug`, `created_at` and `updated_at`, and their public ID as `id`. It filters by name with `filter[name]` (a partial match), sorts with `sort=name`, and with `include=products` returns the published products of each tag, up to `pagination.max_per_page` (100 by default) and restricted to the channel of the request when one is resolved. The JavaScript SDK calls it with `tag.list()`. There is no endpoint for a single tag.
 
 ```json
 {

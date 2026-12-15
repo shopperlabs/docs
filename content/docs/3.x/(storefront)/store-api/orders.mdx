@@ -68,7 +68,11 @@ The API answers `200 OK` with the order and its lines in `included`:
             "shipping_status": "unfulfilled",
             "total": 13800,
             "tax_amount": 2398,
+            "tax_inclusive": true,
             "shipping_amount": 590,
+            "shipping_tax_total": 98,
+            "shipping_carrier_name": "Colissimo",
+            "shipping_service_name": "Colissimo Home",
             "price_amount": 14390,
             "currency_code": "EUR",
             "email": "camille.martin@example.com",
@@ -140,6 +144,7 @@ Because a guest order is readable by its ID alone, this endpoint returns less th
 
 - `items` is the only relationship you can include. Addresses, the payment method, shipments and refunds are on the [Order details](#order-details) endpoint, for signed-in customers.
 - The items carry no `files`, even for a paid order: downloads go through the account, as [Downloading purchased files](#downloading-purchased-files) describes.
+- `email` is `null` for a guest order: the API returns the email only to the customer who placed the order, with their token.
 
 Any other include answers `422` with the `include_not_allowed` code:
 
@@ -191,8 +196,24 @@ The confirmation, the history and the details all return the same `orders` resou
   Tax of the order in cents.
 </Field>
 
+<Field name="tax_inclusive" type="boolean, null">
+  Whether the prices of the order include tax, as the checkout applied them. Use it to label the subtotal "incl. tax" or "excl. tax" on a receipt. `null` on orders placed before Shopper recorded it.
+</Field>
+
 <Field name="shipping_amount" type="integer, null">
   Shipping cost in cents.
+</Field>
+
+<Field name="shipping_tax_total" type="integer">
+  The part of `tax_amount` charged on shipping, in cents, `0` when the shipping carries no tax. The tax of the lines is not in it.
+</Field>
+
+<Field name="shipping_carrier_name" type="string, null">
+  Name of the carrier the delivery was bought from, such as `Colissimo`. `null` when the order has no carrier.
+</Field>
+
+<Field name="shipping_service_name" type="string, null">
+  Name of the shipping service the customer chose: the name of the shipping option, or the service of a live rate. `null` when the order has no shipping method.
 </Field>
 
 <Field name="price_amount" type="integer">
@@ -204,7 +225,7 @@ The confirmation, the history and the details all return the same `orders` resou
 </Field>
 
 <Field name="email" type="string, null">
-  Email the order was placed with.
+  Email the order was placed with. Only the customer who placed the order gets it, with their token: a guest order always returns `null`, even to a signed-in customer.
 </Field>
 
 <Field name="created_at" type="string">
@@ -217,7 +238,7 @@ The confirmation, the history and the details all return the same `orders` resou
 
 Every amount is an integer in cents: `14390` is €143.90. The [Money](/3.x/money) page covers cents and formatting.
 
-Show `price_amount` as the amount paid. It is the sum of the lines, minus discounts, plus shipping, plus taxes when prices exclude tax. `total` covers the lines only, so it fits a "Subtotal" row, not the amount charged. In the example above, the lines sum to €138.00, shipping adds €5.90, and the customer paid €143.90, of which €23.98 is VAT included in the prices. The [Orders](/3.x/orders#order-total) page details how the totals are computed.
+Show `price_amount` as the amount paid. It is the sum of the lines, minus discounts, plus shipping, plus taxes when prices exclude tax. `total` covers the lines only, so it fits a "Subtotal" row, not the amount charged. In the example above, the lines sum to €138.00, shipping adds €5.90, and the customer paid €143.90, of which €23.98 is VAT included in the prices. `shipping_tax_total` gives the part of that VAT charged on shipping, €0.98, for a receipt that shows shipping without tax. The [Orders](/3.x/orders#order-total) page details how the totals are computed.
 
 ### Statuses
 
@@ -239,7 +260,9 @@ These relationships appear when you include them. On the confirmation lookup, on
 | `shippingAddress`, `billingAddress` | `order-addresses` | `first_name`, `last_name`, `full_name`, `company`, `street_address`, `street_address_plus`, `city`, `state`, `postal_code`, `phone`, `country_name` |
 | `paymentMethod` | `payment-methods` | `title`, `slug`, `description`, `instructions`, `driver`, `logo` |
 | `shippings` | `order-shippings` | The packages of the order, as [Tracking a shipment](#tracking-a-shipment) describes |
-| `refund` | `order-refunds` | `status`, `amount` in cents, `currency`, `reason`, `created_at` |
+| `refunds` | `order-refunds` | `status`, `amount` in cents, `currency`, `reason`, `created_at` |
+
+`refunds` lists one record per refund of the order, empty when nothing was refunded. Its `status` is `pending` until the provider settles the refund, then `refunded`, or `rejected` when the refund failed, as [Order Refunds](/3.x/payments#order-refunds) describes.
 
 The order keeps a copy of the addresses and of each line as they were at checkout, so later changes to the customer's saved addresses or to the catalog do not alter a past order.
 
@@ -262,7 +285,7 @@ The list accepts these query parameters, described in [JSON:API Conventions](/3.
 </Field>
 
 <Field name="include" type="string">
-  Relationships to add, comma-separated: `items`, `shippingAddress`, `billingAddress`, `paymentMethod`, `shippings`, `shippings.events`, `refund`. See [Includes](/3.x/store-api/json-api#includes).
+  Relationships to add, comma-separated: `items`, `shippingAddress`, `billingAddress`, `paymentMethod`, `shippings`, `shippings.events`, `refunds`. See [Includes](/3.x/store-api/json-api#includes).
 </Field>
 
 <Field name="page[size]" type="integer" default="15">
@@ -306,7 +329,11 @@ The API answers `200 OK` with a page of orders, the pagination links and the pag
                 "shipping_status": "shipped",
                 "total": 13800,
                 "tax_amount": 2398,
+                "tax_inclusive": true,
                 "shipping_amount": 590,
+                "shipping_tax_total": 98,
+                "shipping_carrier_name": "Colissimo",
+                "shipping_service_name": "Colissimo Home",
                 "price_amount": 14390,
                 "currency_code": "EUR",
                 "email": "camille.martin@example.com",
@@ -323,7 +350,11 @@ The API answers `200 OK` with a page of orders, the pagination links and the pag
                 "shipping_status": "delivered",
                 "total": 4800,
                 "tax_amount": 900,
+                "tax_inclusive": true,
                 "shipping_amount": 590,
+                "shipping_tax_total": 98,
+                "shipping_carrier_name": "Colissimo",
+                "shipping_service_name": "Colissimo Home",
                 "price_amount": 5390,
                 "currency_code": "EUR",
                 "email": "camille.martin@example.com",
@@ -397,7 +428,7 @@ The order page of the account shows everything the customer may need after buyin
 <Params title="Query parameters">
 
 <Field name="include" type="string">
-  Relationships to add, comma-separated: `items`, `shippingAddress`, `billingAddress`, `paymentMethod`, `shippings`, `shippings.events`, `refund`. See [Includes](/3.x/store-api/json-api#includes).
+  Relationships to add, comma-separated: `items`, `shippingAddress`, `billingAddress`, `paymentMethod`, `shippings`, `shippings.events`, `refunds`. See [Includes](/3.x/store-api/json-api#includes).
 </Field>
 
 <Field name="fields[orders]" type="string">
@@ -428,7 +459,11 @@ The API answers `200 OK` with the order and the included resources. This order i
             "shipping_status": "shipped",
             "total": 13800,
             "tax_amount": 2398,
+            "tax_inclusive": true,
             "shipping_amount": 590,
+            "shipping_tax_total": 98,
+            "shipping_carrier_name": "Colissimo",
+            "shipping_service_name": "Colissimo Home",
             "price_amount": 14390,
             "currency_code": "EUR",
             "email": "camille.martin@example.com",
@@ -678,7 +713,7 @@ The API answers `200 OK` with the shipment and its tracking events, oldest first
 </Field>
 
 <Field name="shipped_at" type="string, null">
-  When the package left, ISO 8601, or `null`.
+  When the carrier picked the package up, ISO 8601. `null` until then, as for a shipment still `pending`.
 </Field>
 
 <Field name="received_at" type="string, null">

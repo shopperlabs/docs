@@ -56,7 +56,7 @@ The driver exchanges the key and the secret for an OAuth access token with the c
 
 ## Enabling the Carrier
 
-Installing the package adds no carrier to the store. A merchant creates one under Settings, Carriers: name it `FedEx` and pick FedEx as its driver. The name sets the slug, `fedex`, which must equal the driver code because the Store API finds the carrier of a live rate by that code, as [API-Connected Carrier](/3.x/carriers#api-connected-carrier) explains. Then add the carrier to each zone it serves, from the zone form, and keep it enabled. The [User Guide](/3.x/user-guide) walks through these screens.
+Installing the package adds no carrier to the store. A merchant creates one under Settings, Carriers: name it `FedEx` and pick FedEx as its driver. The name sets the slug, `fedex`, which starts the IDs of its shipping options at checkout, as [API-Connected Carrier](/3.x/carriers#api-connected-carrier) explains. Then add the carrier to each zone it serves, from the zone form, and keep it enabled. The [User Guide](/3.x/user-guide) walks through these screens.
 
 The driver select lists every installed driver, whatever its `enabled` key says: FedEx shows there once the package is installed, with a "Not configured" badge until the three credentials are filled in. Until then the carrier offers its shipping options in the zone, as a manual carrier does. Once the driver is configured, the carrier quotes FedEx rates and no longer reads those options, so a FedEx carrier needs no shipping option.
 
@@ -85,7 +85,7 @@ The driver converts a package measured in inches and pounds to centimeters and k
 | `currency` | The currency of that rate, in uppercase |
 | `estimatedDays` | Not set |
 
-A currency without decimals keeps its amount as is, as described in [Zero-Decimal Currencies](/3.x/money#zero-decimal-currencies). A service without an amount, or with an amount of zero, is left out and logged as a `Discarded an unusable FedEx rate.` warning with the service type and the reason. The Store API leaves out the options priced in another currency than the cart and says so in its warnings, so the FedEx account currency must match the currency of the carts it quotes.
+A currency without decimals keeps its amount as is, as described in [Zero-Decimal Currencies](/3.x/money#zero-decimal-currencies), and a currency with three decimals is converted to thousandths, as described in [Three-Decimal Currencies](/3.x/money#three-decimal-currencies). A service without an amount, or with an amount of zero, is left out and logged as a `Discarded an unusable FedEx rate.` warning with the service type and the reason. The Store API leaves out the options priced in another currency than the cart and says so in its warnings, so the FedEx account currency must match the currency of the carts it quotes.
 
 Quotes are cached for `shopper.shipping.rates_cache_ttl` seconds, per driver, addresses and packages, as described in [Rate Caching](/3.x/carriers#rate-caching). The UPS driver also sends metric units and is the only one that returns transit days. The USPS driver sends pounds and inches and quotes retail prices in US dollars.
 

@@ -36,6 +36,7 @@ The file has one row per variant. The first row of a product carries its details
 | `brand` | The brand name. Shopper creates the brand if it does not exist yet |
 | `category` | A category path, with `>` between levels, such as `Clothing > Dresses`. Missing categories are created |
 | `tags` | Tags separated by commas, such as `Linen, Spring`. Missing tags are created |
+| `channels` | The [sales channels](/3.x/user-guide/store-setup/channels) that sell the product, by their slug, separated by commas, such as `web-store` for the **Web Store** channel Shopper creates. Left empty, a new product goes on your default channel and an existing product keeps its channels. The **Sales channels** settings page does not show slugs: ask your developer for those of your other channels |
 | `published` | `TRUE` to show the product on your store, `FALSE` to hide it. `yes` and `no`, `on` and `off`, `1` and `0` work too. Left empty, a new product is shown and an existing product keeps its visibility |
 | `seo_title`, `seo_description` | The title and description shown in search engine results |
 
@@ -47,7 +48,7 @@ The file has one row per variant. The first row of a product carries its details
 | `ean`, `upc` | The variant's EAN and UPC codes. The import is the only way to fill them: the variant page shows them without an edit field |
 | `option1_name` to `option3_name` | Up to three option names, such as `Size` and `Color`, on the first row of the product |
 | `option1_value` to `option3_value` | The variant's value for each option, such as `M` and `Sage` |
-| `price`, `compare_at_price`, `cost_per_item` | Amounts with a dot before the decimals, no currency symbol and no thousands separator, such as `129.00`. Shopper stores them in cents, rounded to the nearest cent. In a currency without cents, such as JPY or XAF, write whole amounts like `15000`: Shopper rounds to the unit |
+| `price`, `compare_at_price`, `cost_per_item` | Amounts with a dot before the decimals, no currency symbol and no thousands separator, such as `129.00`. Shopper stores them in cents, rounded to the nearest cent. In a currency without cents, such as JPY or XAF, write whole amounts like `15000`: Shopper rounds to the unit. In a currency with three decimals, such as KWD, write up to three decimals like `12.345`: Shopper stores thousandths |
 | `currency` | The currency code of the prices, such as `EUR`. Leave it empty to use your store's default currency |
 | `quantity` | The stock of the variant in your [default location](/3.x/user-guide/store-setup/locations#default-inventory), as a whole number |
 | `allow_backorder` | `TRUE` to keep selling the variant when it is out of stock, `FALSE` to stop. `yes` and `no` work too, and so do the values of a Shopify or WooCommerce export: `continue`, `notify` and `deny`. An empty cell means `FALSE` |
@@ -118,6 +119,7 @@ When your store has [notifications](/3.x/user-guide/getting-started/notification
 - its prices use a currency that is not enabled on your store (see [Currencies](/3.x/user-guide/store-setup/currencies))
 - a price, compare-at price or cost is negative
 - its weight unit is not `g`, `kg` or `lbs`
+- its `channels` cell names a channel your store does not have
 - a SKU, barcode, EAN or UPC of its rows already belongs to another product, a deleted one included
 - it has variants, and one of its rows has no SKU and no options but gives a price, quantity or another variant detail
 
@@ -131,7 +133,7 @@ The import changes only what your file gives. A column missing from your file, o
 
 When the product exists, the import also:
 
-- adds the categories and tags of the file, and keeps the ones the product already has
+- adds the categories, tags and sales channels of the file, and keeps the ones the product already has
 - updates the price in the row's currency, and leaves the prices in other currencies as they are
 - sets the stock in your default location to the row's quantity, recorded as "Product import" in the [stock history](/3.x/user-guide/catalog/products/standard-product#stock-history), and leaves the stock in your other locations as it is
 - keeps the product's publication date

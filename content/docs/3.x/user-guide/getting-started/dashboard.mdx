@@ -40,7 +40,7 @@ The number next to **Orders** counts the orders in the **New** status, the ones 
 The dashboard tells you how the store is doing this month without opening any list:
 
 - The four cards show **Revenue this month**, **Total Products**, **Total Orders** and **Total Customers**. Each card compares the figure with the same days of last month (**vs last month**), and **View more** opens the matching list.
-- **Revenue this month** counts the money from paid orders, including the ones refunded later, in your store currency. Refunds you make from the order page (see [Refunds](/3.x/user-guide/sales/refunds)) are not subtracted from it: only the refunds your developers record as order refunds are. **Total Orders** leaves out cancelled and archived orders.
+- **Revenue this month** counts the money from paid orders in your store currency, including the ones refunded later, minus the refunds made this month from the order page (see [Refunds](/3.x/user-guide/sales/refunds)) or in your payment provider's dashboard once the provider reports them to your store. A refund lowers the month you make it, not the month of the order. **Total Orders** leaves out cancelled and archived orders.
 - The **Performance** chart shows your revenue for each of the last twelve months. When your store sells in several currencies, pick one in the menu at the top of the chart.
 - **Top Selling Products** lists the six products sold the most over the last 90 days, with their **Reviews** and **Sales**. **View all** opens the products list.
 - **Recent Orders** lists the seven latest orders, cancelled and archived ones left out, with their **Order number**, **Products**, **Amount** and **Status**. Click a row to open the order, or click **View all** to see every order.
@@ -57,7 +57,7 @@ On a new store, administrators and staff members with the **Access Settings** pe
 4. **Set up payment methods** (**Set up payments**)
 5. **Configure taxes**
 
-Each step opens the screen where you complete it, and is ticked once the store has a product, a collection, an enabled zone, an enabled payment method and a tax zone. The counter reads, for example, **2 of 5 completed**. You only see the steps your role allows: the product step needs the **Create Products** permission and the collection step **Create Collections**.
+Each step opens the screen where you complete it, and is ticked once the store has a product, a collection, an enabled zone where an enabled carrier can price delivery, an enabled payment method and a tax zone. A carrier can price delivery when it has a delivery option in that zone, or uses a live-rate driver, such as UPS, FedEx or USPS, whose credentials are set. The counter reads, for example, **2 of 5 completed**. You only see the steps your role allows: the product step needs the **Create Products** permission and the collection step **Create Collections**.
 
 Other staff members never see the guide. Their dashboard shows the cards and charts their role allows from the start, while the guide stays open for those who complete it.
 

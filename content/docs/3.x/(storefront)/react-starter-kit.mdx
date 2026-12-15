@@ -15,7 +15,7 @@ The installer checks the PHP, Laravel and Shopper versions of the kit's manifest
 | Requirement | Version |
 |-------------|---------|
 | PHP | 8.3+ |
-| Laravel | 12.68+ or 13.27+ |
+| Laravel | 12.71+ or 13.40+ |
 | Shopper | 3.0+ |
 | Node.js | 20.19+ or 22.12+ |
 
@@ -39,7 +39,7 @@ The installer downloads the kit, reads its [manifest](/3.x/starter-kits/creating
 
 It also installs `laravel/boost` and `laravel/pao` as development dependencies.
 
-Once you confirm them, the installer runs the kit's post-install commands: `php artisan migrate`, `php artisan storage:link`, `npm install` and `npm run build`. It then writes a `.shopper-kit` file that lists every copied file and removes the kit package from your `composer.json`.
+The installer adds `app/helpers.php`, which the manifest lists in `autoload_files`, to the `autoload.files` of your `composer.json` and runs `composer dump-autoload`, so the [helpers](#helpers) load on every request. Once you confirm them, the installer runs the kit's post-install commands: `php artisan migrate`, `php artisan storage:link`, `npm install` and `npm run build`. It then writes a `.shopper-kit` file that lists every copied file and removes the kit package from your `composer.json`.
 
 ## First Run
 
@@ -92,7 +92,8 @@ app/
 │   │   ├── CompleteCheckout.php
 │   │   ├── CreatePaymentSession.php
 │   │   ├── FetchDeliveryRates.php
-│   │   └── FetchPaymentMethods.php
+│   │   ├── FetchPaymentMethods.php
+│   │   └── RefreshShipping.php
 │   ├── Fortify/
 │   │   ├── CreateNewUser.php
 │   │   └── ResetUserPassword.php
@@ -106,12 +107,11 @@ app/
 │   ├── PasswordValidationRules.php
 │   └── ProfileValidationRules.php
 ├── DTO/
-│   ├── AddressData.php
 │   ├── CountryByZoneData.php
-│   ├── PriceData.php
-│   └── ProductReviewsData.php
+│   └── PriceData.php
 ├── Exceptions/
-│   └── CheckoutException.php
+│   ├── CheckoutException.php
+│   └── ShippingAddressOutsideZoneException.php
 ├── Http/
 │   ├── Controllers/
 │   │   ├── Account/
@@ -167,7 +167,7 @@ tests/
 └── Unit/
 ```
 
-The `Account`, `Settings` and `Shop` controllers render the matching folders of `resources/js/pages`. The `components/shop` folder holds the product cards, the price display, the zone selector and the Stripe form, and `components/ui` the shadcn/ui primitives. The `hooks` folder holds `useCart`, `useShop`, `useStripeElements` and `useAppearance`, among others.
+The `Account`, `Settings` and `Shop` controllers render the matching folders of `resources/js/pages`. The `components/shop` folder holds the product cards, the price display, which shows "Price unavailable" for a product with no price in the current currency, the zone selector, the pagination of the listings and the Stripe form, and `components/ui` the shadcn/ui primitives. The `hooks` folder holds `useCart`, `useShop` and `useAppearance`, among others.
 
 ## Routing
 
@@ -207,7 +207,9 @@ These routes require the user to be logged in. They also carry Laravel's `verifi
 | `GET /settings/appearance` | Inertia page | Light and dark appearance |
 | `GET /settings/security` | `Settings\SecurityController@edit` | Password and two-factor authentication, after the password confirmation |
 
-The checkout posts each step to its own endpoint: `checkout/shipping-address`, `checkout/shipping-option`, `checkout/prepare-payment` and `checkout/place-order`.
+The order detail page shows the carrier and the shipping price that the order kept, through its `shippingCarrier` relation and `shipping_amount`, so a later change to a shipping option leaves past orders as they were. `Account\OrderController` keeps the fields that belong to the admin panel out of the props of both order pages: the `notes` and `metadata` of the order and the `metadata` of each item. The detail page loads only the `id` and `name` of the carrier.
+
+The checkout posts each step to its own endpoint: `checkout/shipping-address`, `checkout/shipping-option`, `checkout/prepare-payment` and `checkout/place-order`. `checkout/prepare-payment` and `checkout/place-order` accept 10 requests per minute each, with a budget of their own, so retrying the card payment does not use up the attempts to place the order.
 
 Payment providers send their webhooks to `POST /webhooks/{driver}`, such as `/webhooks/stripe`, limited to 300 requests per minute. `bootstrap/app.php` loads this route outside the `web` middleware group, so it has no session and no CSRF check.
 
@@ -235,11 +237,12 @@ The checkout uses five actions.
 |--------|---------------|
 | `BuildShippingPackages` | Packs the cart lines into one package, with their total weight and the largest dimensions, for carrier rate requests |
 | `FetchDeliveryRates` | Quotes the carriers of the cart's zone and keeps the options in the cart's currency, with a warning for each carrier that fails |
+| `RefreshShipping` | Quotes the chosen delivery option again before the payment opens and before the order is created |
 | `FetchPaymentMethods` | Lists the payment methods enabled on a zone that the storefront can check out with: manual methods and Stripe |
 | `CreatePaymentSession` | Opens a payment session with the provider for the cart total, or resumes the open one when the amount and currency are unchanged |
 | `CompleteCheckout` | Turns the cart into an order |
 
-`CompleteCheckout` checks that the payment method is still available on the zone, quotes the delivery option again, and refuses the order when the option is gone or its price went up. It then converts the cart into an order and records the initiated payment. Called again on the same cart, it returns the order it already created, so a double submit or a refreshed Stripe return never creates two orders.
+`CompleteCheckout` checks that the payment method is still available on the zone, quotes the delivery option again through `RefreshShipping`, and refuses the order when the option is gone or its price went up. It then converts the cart into an order and records the initiated payment. Called again on the same cart, it returns the order it already created, so a double submit or a refreshed Stripe return never creates two orders.
 
 ### DTOs
 
@@ -247,10 +250,8 @@ Data Transfer Objects give a typed shape to the data passed from the backend to 
 
 | DTO | Purpose |
 |-----|---------|
-| `AddressData` | Structured address data for forms and checkout |
 | `CountryByZoneData` | Selected zone and country (zone ID, code and name, country ID, name, code and flag, currency code) |
 | `PriceData` | Price with its comparison price and discount percentage |
-| `ProductReviewsData` | Product reviews with the average rating and the review count |
 
 ### Controllers
 
@@ -364,13 +365,15 @@ php artisan typescript:transform
 
 The checkout is a multi-step process handled by `CheckoutController`. Each step posts to its own endpoint, validates its data and saves it on the cart through Shopper's `CartManager`, so a customer who comes back to the checkout resumes at the step they reached.
 
-**Step 1 - Shipping Address.** The customer enters a new address or selects one of their saved addresses in the countries of their zone. The address is saved on the cart as the shipping and the billing address, with the country selected in the storefront.
+**Step 1 - Shipping Address.** The customer enters a new address or selects one of their saved addresses in the countries of their zone. The country is a required list of the countries of the cart's zone, set to the country selected in the storefront when the customer picks none, and the server checks it against that zone. The address is saved on the cart as the shipping and the billing address. A shipping address whose country is not in the cart's zone, such as one saved before the customer changed country, counts as missing: the checkout opens on this step, and choosing a delivery option, starting the card payment or placing the order brings the customer back to it with "We do not deliver to this country from your region, please choose another address." under the country. A payment the provider already collected is never refused for that reason: the checkout sends the customer to the Stripe return, which creates the order.
 
-**Step 2 - Delivery Options.** `FetchDeliveryRates` builds the package with `BuildShippingPackages` and quotes the [carriers](/3.x/carriers) of the cart's zone for that address, from the default inventory location. The customer selects a delivery option.
+**Step 2 - Delivery Options.** `FetchDeliveryRates` builds the package with `BuildShippingPackages` and quotes the [carriers](/3.x/carriers) of the cart's zone for that address, from the default inventory location. The customer selects a delivery option, which goes to the cart with its price and its service name through `CartManager::setShippingMethod()`. The order keeps that name, so a live rate such as "UPS Ground", which has no shipping option in the database, still shows on the order.
 
 **Step 3 - Payment.** `FetchPaymentMethods` lists the [payment methods](/3.x/payments) enabled on the cart's zone. For a manual method, such as cash on delivery, placing the order runs `CompleteCheckout`, then starts the payment through Shopper's `PaymentProcessingService` and shows the confirmation page.
 
-For Stripe payments, choosing the method runs `CreatePaymentSession`, which opens a Stripe PaymentIntent for the cart total without creating an order, and the payment step renders the Stripe Payment Element through the `StripePaymentForm` component and the `useStripeElements` hook. Once Stripe confirms the payment, it sends the customer back to `/checkout/stripe-return`. The `StripeReturnController` retrieves the PaymentIntent and runs `CompleteCheckout` when the payment is authorized, captured or processing. When the order cannot be created, it cancels the authorization or refunds the capture.
+For Stripe payments, choosing the method runs `CreatePaymentSession`, which opens a Stripe PaymentIntent for the cart total without creating an order, and the payment step renders the Stripe Payment Element through the `StripePaymentForm` component, built on `@stripe/react-stripe-js`. Once Stripe confirms the payment, it sends the customer back to `/checkout/stripe-return`. The `StripeReturnController` retrieves the PaymentIntent and runs `CompleteCheckout` when the payment is authorized, captured or processing. When `CompleteCheckout` refuses the order with a checkout error, such as a product out of stock, a price, a discount or a quantity rule that changed, a payment method no longer offered or a payment session that expired, the controller cancels the authorization or refunds the capture and sends the customer back to the cart with the reason. Any other error, such as a timeout, keeps the payment and shows "Your order is being processed, please check your orders in a moment." on the cart page. A payment that never becomes an order is reported by `shopper:payments:reconcile` as an [orphaned payment](/3.x/payments#orphaned-payments). When a listener of the order fails after the order is saved, the customer still lands on the order, and the payment stays.
+
+Before it opens the payment, `CreatePaymentSession` prices the cart again. When a price went up, it stops with "The price of an item in your cart has changed. Please review your cart before checking out.": the cart already holds the new prices, and the next attempt opens the payment for the total on screen. A discount code the customer tries that does not apply leaves the open payment as it is. When the provider does not answer, the customer sees "The payment provider is unavailable, please try again in a moment." instead of an error page. A second request that reaches the cart after it became an order, such as a double click on the button, redirects to the order history with "Your order has already been placed."
 
 The payment status of the order comes from the provider's webhooks, which `PaymentWebhookController` hands to Shopper. The route answers `404` until the Stripe driver is configured, as described in [Stripe](#stripe). Keep the scheduler running, as described in [Run the Scheduler and a Queue Worker](/3.x/installation#run-the-scheduler-and-a-queue-worker): Shopper applies the events that arrived before their order existed on a schedule.
 
@@ -378,7 +381,7 @@ The payment status of the order comes from the provider's webhooks, which `Payme
 
 The starter kit uses Shopper's [zones](/3.x/zones) for multi-currency and regional pricing. The `ZoneSelector` component in the footer lets customers pick their country among the countries of the enabled zones. The `ZoneSessionManager` then stores the country code in the session and resolves it to a `CountryByZoneData` DTO with the zone, the country and its currency. Prices across the storefront follow the zone's currency through the shared `shop` prop.
 
-When a customer changes country, `ZoneSessionManager` moves the cart to the new zone. It removes the lines that have no price in the new currency and tells the customer, prices the other lines in the new currency, and resets the delivery option, the payment method and any open payment session.
+When a customer changes country, `ZoneSessionManager` moves the cart to the new zone. It releases any open payment session first, then, in one database transaction, removes the lines that have no price in the new currency, prices the other lines in the new currency, resets the delivery option and the payment method, and clears the country of the cart addresses that is not in the new zone, keeping their other lines. A toast tells the customer how many lines were removed. A cart already paid keeps its zone, with the message "This cart has already been paid. Complete the checkout to place the order." When a customer logs in with a guest cart, the kit merges it into their saved cart and moves that cart to the zone they were browsing.
 
 When no country is selected, the storefront uses the default currency of your store from `shopper_currency()`, and the cart has no zone, so the checkout offers no delivery option or payment method.
 
@@ -446,7 +449,7 @@ To change the data a page receives, edit its controller. The home page, for exam
 
 ### Checkout
 
-The checkout is a single page, `resources/js/pages/shop/checkout.tsx`, that renders the three steps and lets the customer go back to a step they completed. The Stripe form is the `resources/js/components/shop/stripe-payment-form.tsx` component, and `resources/js/hooks/use-stripe-elements.ts` loads Stripe.js and mounts the Payment Element. On the server, each concern has its own action in `app/Actions/Checkout`, as described in [Actions](#actions), so you can change how shipping rates are quoted without touching the payment logic.
+The checkout is a single page, `resources/js/pages/shop/checkout.tsx`, that renders the three steps and lets the customer go back to a step they completed. The Stripe form is the `resources/js/components/shop/stripe-payment-form.tsx` component, which mounts the Payment Element with `@stripe/react-stripe-js`. On the server, each concern has its own action in `app/Actions/Checkout`, as described in [Actions](#actions), so you can change how shipping rates are quoted without touching the payment logic.
 
 To add a payment provider, implement it with Shopper's [payment system](/3.x/payments), create its payment method in the admin panel, and enable it on the zones where customers can use it. `FetchPaymentMethods` only lists the drivers of its `SUPPORTED_DRIVERS` constant, `manual` and `stripe`, so add the new driver there once its payment step and return page exist.
 

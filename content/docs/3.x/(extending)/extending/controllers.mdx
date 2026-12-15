@@ -80,7 +80,7 @@ Route::middleware('can:posts.create')->group(function (): void {
 });
 ```
 
-The views of a controller render inside the admin layout when they use the `x-shopper::layouts.app` component, which adds the header, the sidebar and the notifications around the page:
+The views of a controller render inside the admin layout when they use the `x-shopper::layouts.app` component, which adds the header, the sidebar, the notifications and the container of the [slide-overs](/3.x/extending/slideover) around the page:
 
 ```blade title="resources/views/shopper/posts/index.blade.php"
 <x-shopper::layouts.app :title="__('Posts')">
@@ -101,6 +101,8 @@ The views of a controller render inside the admin layout when they use the `x-sh
 The page renders between the top bar and the sidebar of the admin panel:
 
 <Screenshot src="/images/v3/extending-controller.png" alt="Posts page of the admin panel listing four blog post titles, with a Blog group in the sidebar" />
+
+`x-shopper::layouts.base`, the layout of the login and password reset pages, has no header, no sidebar and no slide-over container, so a page built on it cannot open a slide-over.
 
 The admin panel loads its own compiled stylesheet, which holds only the Tailwind CSS classes of Shopper's views. To use other classes in your views, build a theme of your own as described in [Customize Shopper theme](/3.x/extending/control-panel#customize-shopper-theme).
 
@@ -150,7 +152,7 @@ Route::livewire('/posts', PostIndex::class)->name('posts.index');
 ```
 
 <Tip>
-If your component extends `Livewire\Component` instead, add `#[Layout('shopper::components.layouts.app')]` to the class to inherit the admin panel layout with sidebar, header, and notification system.
+If your component extends `Livewire\Component` instead, add `#[Layout('shopper::components.layouts.app')]` to the class to inherit the admin panel layout with sidebar, header, notification system and slide-over container.
 </Tip>
 
 ### The make:shopper-page Command [#make-shopper-page]

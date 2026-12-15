@@ -317,14 +317,16 @@ The search index stores the SKUs of the variants with their product, in the `sku
 
 ## Generating Variant Combinations
 
-A product with three colors and three sizes needs nine variants. The Generate variants slide-over of the admin panel builds every combination of the option values selected on the product. It reads the options with `MapProductOptions`, builds the combinations with `Arr::permutate()`, matches each combination with the existing variant that holds its values, and lists them with an editable name, SKU, price and stock. Merchants remove the combinations they do not sell, then save the list with `SaveProductVariantsAction`.
+A product with three colors and three sizes needs nine variants. The Generate variants slide-over of the admin panel builds every combination of the option values selected on the product. It reads the options with `MapProductOptions`, builds the combinations with `Arr::permutate()`, matches each combination with the existing variant that holds its values, and lists them with an editable name, SKU and price, plus a stock field on new rows. Merchants remove the combinations they do not sell, then save the list with `SaveProductVariantsAction`.
 
-- A combination held by an existing variant keeps that variant, with its SKU, price and stock.
+- A combination held by an existing variant keeps that variant, with its name, SKU and price. Its stock shows read-only: the stock of an existing variant changes from its page, per location.
 - A new combination gets a name made of its values, such as `Blue / M`, and the SKU described in [SKU and Barcode](#sku-and-barcode).
 - A variant whose combination is removed from the list is deleted on save.
-- When you add an option to a product that already has variants, each variant keeps its ID and takes the first new combination that contains its values. The other combinations become new variants.
+- When you add an option to a product that already has variants, each variant keeps its ID, SKU and price, and takes the first new combination that contains its values. Its name becomes the name of that combination, such as `Blue / M / Cotton`. The other combinations become new variants.
 
-The price field takes an amount in cents and saves it in the store default currency. The Generate button appears once the product has at least one attribute, of any type.
+The price field takes a decimal amount, such as `29.99`, and saves it in cents in the store default currency. For a zero-decimal currency, such as XAF, it takes a whole amount, and for a three-decimal currency, such as KWD, an amount with up to three decimals that it saves in thousandths. The Generate button appears once the product has a value of a Checkbox, ColorPicker or Select attribute.
+
+Before saving, the slide-over validates every row and shows the errors under the fields: a name is required, two rows cannot share a SKU (ignoring case), a price has at most seven digits and two decimals (six digits and three decimals for a three-decimal currency, nine digits and no decimals for a zero-decimal currency), the stock of a new row is a whole number of 0 or more, and each value belongs to the product.
 
 ### Permutation Helpers
 
@@ -355,7 +357,7 @@ $valueIds = Arr::getPermutationIds($combinations[0]);
 
 ### Bulk Save with SaveProductVariantsAction
 
-`Shopper\Actions\Store\Product\SaveProductVariantsAction` saves the whole list of variants of a product in one transaction, then reindexes the product. Each entry takes the keys `variant_id`, `name`, `sku`, `price` (in cents, in the store default currency), `stock` and `values` (the attribute value IDs):
+`Shopper\Actions\Store\Product\SaveProductVariantsAction` saves the whole list of variants of a product in one transaction, then reindexes the product. Each entry takes the keys `variant_id`, `name`, `sku`, `price` (a decimal amount in the store default currency), `stock` and `values` (the attribute value IDs):
 
 ```php
 use Shopper\Actions\Store\Product\SaveProductVariantsAction;
@@ -367,7 +369,7 @@ $variants = app()->call(SaveProductVariantsAction::class, [
             'variant_id' => null,
             'name' => 'Blue / M',
             'sku' => 'TS-BLUE-M',
-            'price' => 2999,
+            'price' => 29.99,
             'stock' => 50,
             'values' => [1, 4],
         ],
@@ -375,7 +377,7 @@ $variants = app()->call(SaveProductVariantsAction::class, [
             'variant_id' => null,
             'name' => 'Blue / L',
             'sku' => 'TS-BLUE-L',
-            'price' => 2999,
+            'price' => 29.99,
             'stock' => 30,
             'values' => [1, 5],
         ],
@@ -383,11 +385,13 @@ $variants = app()->call(SaveProductVariantsAction::class, [
 ]);
 ```
 
-The action returns the list with `variant_id` filled in. It deletes every variant of the product whose ID is not in the list, so a list without any `variant_id` replaces all the variants. An entry with a `variant_id` keeps the name and the SKU of that variant; the action only writes its price, stock and values. A price of 0 leaves the prices untouched, and a price above 0 keeps the existing compare price only when it is higher than the new price.
+The action returns the list with `variant_id` filled in. It deletes every variant of the product whose ID is not in the list, so a list without any `variant_id` replaces all the variants. An entry with a `variant_id` writes the name and the SKU of that variant. The action first clears the SKUs of the kept variants, so two of them can swap SKUs without hitting the unique index, and saves a blank SKU as `null`.
 
-<Warning>
-  For each entry with a `stock` above 0, the action calls `clearStock()` on the variant, which deletes its stock history and its stock at every location, then records the quantity at the default location. Pass a `stock` of 0 for the existing variants whose stock must not change.
-</Warning>
+The action multiplies the price by `10 ** currency_decimals()` of the store default currency to store it: by 100 for most currencies, by 1,000 for a [three-decimal currency](/3.x/money#three-decimal-currencies) and by 1 for a zero-decimal one. A price of 0 leaves the prices untouched, and a price above 0 keeps the existing compare price only when it is higher than the new price. The action does not validate the entries, so check them first, as the slide-over does.
+
+<Note>
+  The action records `stock` for new entries only, at the default inventory location. It ignores `stock` on an entry with a `variant_id`: change the stock of an existing variant with `mutateStock()` or `setStock()`, as described in [Modifying Stock](#modifying-stock).
+</Note>
 
 ### MapProductOptions
 
@@ -689,4 +693,4 @@ curl -X POST "https://example.com/store/carts/01JD8Z3K4M5N6P7Q8R9S0T1V2W/lines" 
   -d '{"purchasable_type": "variant", "purchasable_id": "01JD8Z9X7Y6W5V4T3S2R1Q0P9N", "quantity": 2}'
 ```
 
-The API answers with the `variant_required` error code when the request names a variant product instead of one of its variants, `purchasable_unavailable` when the variant does not exist or its product is not published, `price_missing` when the variant has no price in the cart currency, and `stock_insufficient` when the stock is short. The Store API [Cart](/3.x/store-api/cart#adding-a-line) guide shows how a storefront adds a variant to a cart, and the [Pricing](/3.x/pricing) page describes the price fields.
+The API answers with the `variant_required` error code when the request names a variant product instead of one of its variants, `purchasable_unavailable` when the variant does not exist or its product is not published or not sold on the channel of the cart, `price_missing` when the variant has no price in the cart currency, and `stock_insufficient` when the stock is short. The Store API [Cart](/3.x/store-api/cart#adding-a-line) guide shows how a storefront adds a variant to a cart, and the [Pricing](/3.x/pricing) page describes the price fields.

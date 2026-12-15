@@ -73,7 +73,7 @@ stack: [livewire, blade]
 
 shopper: ^3.0
 php: ^8.3
-laravel: ^12.68|^13.27
+laravel: ^12.71|^13.40
 
 export_paths:
   - resources/views
@@ -86,7 +86,7 @@ The `README.md` has the kit name, the install command and a link to the Shopper 
 
 ## The Manifest
 
-The manifest tells the installer what to copy into a project, which packages to install and which commands to run, and gives the Shopper website what it shows about the kit. Once the storefront is written, the manifest of `acme/storefront` reads:
+The manifest tells the installer what to copy into a project, which files to autoload, which packages to install and which commands to run, and gives the Shopper website what it shows about the kit. Once the storefront is written, the manifest of `acme/storefront` reads:
 
 ```yaml title="shopper-kit.yaml"
 name: 'Acme Storefront'
@@ -100,7 +100,7 @@ stack: [livewire, blade, alpinejs]
 
 shopper: ^3.0
 php: ^8.3
-laravel: ^12.68|^13.27
+laravel: ^12.71|^13.40
 
 screenshots:
   - .github/screenshots/home.webp
@@ -108,10 +108,14 @@ screenshots:
 
 export_paths:
   - app/Livewire
+  - app/helpers.php
   - resources/views
   - resources/css
   - resources/js
   - routes/web.php
+
+autoload_files:
+  - app/helpers.php
 
 dependencies:
   livewire/flux: ^2.20
@@ -133,6 +137,7 @@ post_install:
 | `shopper` | No | Shopper version constraint, `*` by default |
 | `php` | No | PHP version constraint, `*` by default |
 | `laravel` | No | Laravel version constraint, `*` by default |
+| `autoload_files` | No | Files the installer adds to `autoload.files` in the project's `composer.json`. The export fills it from the application's `composer.json` |
 | `dependencies` | No | Composer packages the installer requires in the project, as `package: constraint` |
 | `dev_dependencies` | No | Composer packages the installer requires as development dependencies |
 | `post_install` | No | Commands the installer runs in the project once the files are copied |
@@ -145,13 +150,25 @@ The Shopper website reads `description`, `version`, `url`, `stack`, `preview`, `
 
 ### Version Constraints
 
-Before it copies anything, the installer compares `shopper`, `php` and `laravel` with the project. When a constraint is not met, it prints a warning and asks whether to continue, and `--force` continues without asking. A constraint of `*` is not checked. The Shopper website reads the `shopper` constraint to show which Shopper versions the kit supports, such as 3.x for `^3.0`.
+Before it copies anything, the installer compares `shopper`, `php` and `laravel` with the project. When a constraint is not met, it prints a warning and asks whether to continue. Answering no stops the install before any kit file is copied, restores the project's `composer.json` and `composer.lock`, and removes the downloaded kit package. `--force` continues without asking. A constraint of `*`, or one that Composer cannot read, is not checked. The Shopper website reads the `shopper` constraint to show which Shopper versions the kit supports, such as 3.x for `^3.0`.
 
 ### Export Paths
 
-Each path is relative to the application root, and the installer copies it to the same path in the project. A directory is copied with its files and subdirectories, except hidden files such as `.gitkeep`: list a hidden file on its own line to ship it. List the files your storefront owns rather than whole directories such as `config` or `app`, which would ship every file in them, including the ones each Laravel application already has. The installer asks before it overwrites a file of the project.
+Each path is relative to the application root, and the installer copies it to the same path in the project. A `/` at the start or the end of a path is removed, so `/routes/` exports `routes`. A directory is copied with its files and subdirectories, except hidden files such as `.gitkeep`: list a hidden file on its own line to ship it. List the files your storefront owns rather than whole directories such as `config` or `app`, which would ship every file in them, including the ones each Laravel application already has. The installer asks before it overwrites a file of the project.
 
-Some paths never leave a project. The export stops on `composer.json`, `composer.lock`, `shopper-kit.yaml`, `.env`, `vendor`, `node_modules` and `.git`. The installer never copies `.env`, `.env.*`, `composer.json`, `composer.lock`, `vendor`, `.git` and `node_modules`, nor a path that contains `..` or starts with `/`.
+Some paths never leave a project. The export stops on `composer.json`, `composer.lock`, `shopper-kit.yaml`, `.env`, `vendor`, `node_modules` and `.git`. The installer never copies `.env`, `.env.*`, `composer.json`, `composer.lock`, `vendor`, `.git` and `node_modules` at the root of the project, in any letter case, nor a path that contains `..` or `:`, or starts with `/` or `\`.
+
+### Autoload Files
+
+A file that Composer loads on every request, such as a file of helper functions, is listed in the `autoload.files` of the application's `composer.json`. The export writes `autoload_files` from that list: each file that is an export path, or sits in an exported directory, and none of the others. It writes the list again at each export, so a list written by hand is replaced.
+
+The installer adds each of these files that it copied to the `autoload.files` of the project's `composer.json`, after the files already listed there, then runs `composer dump-autoload`. A file already listed is not added again. A file the installer did not copy, for example because you refused to overwrite it, is not added, and neither is any file when the project has no `composer.json` it can read. The installer then prints a warning with the files to add by hand:
+
+```text
+Add [app/helpers.php] to the autoload files of your composer.json, then run composer dump-autoload.
+```
+
+When `composer dump-autoload` fails, the installer prints a warning and goes on.
 
 ### Dependencies
 
@@ -175,7 +192,7 @@ The export writes the manifest again, in the order shown above. A comment, or a 
 
 ## The composer.json File
 
-The kit's `composer.json` gives Composer the package name, and the kit needs nothing more in it. The installer requires the kit only to read its manifest and copy its files, then removes it from the project. List the packages the storefront needs in the manifest's `dependencies`, not in the `require` of the kit's `composer.json`: only the manifest's packages are added to the project's `composer.json`.
+The kit's `composer.json` gives Composer the package name, and the kit needs nothing more in it. The installer requires the kit only to read its manifest and copy its files, then removes it from the project. List the packages the storefront needs in the manifest's `dependencies`, not in the `require` of the kit's `composer.json`: only the manifest's packages, and its `autoload_files`, are added to the project's `composer.json`.
 
 The export never changes this file, and `--clear` keeps it.
 
@@ -187,7 +204,7 @@ Run `shopper:kit:export` from the application, with the path of the kit. A relat
 php artisan shopper:kit:export ../storefront
 ```
 
-The command reads the kit's manifest, checks each export path, then copies every path of `export_paths` from the application into the kit, replacing the files already there. It then sets each dependency to the application's constraint and writes the manifest again.
+The command reads the kit's manifest, checks each export path, then copies every path of `export_paths` from the application into the kit, replacing the files already there. It then sets each dependency to the application's constraint, sets `autoload_files` to the files of the application's `autoload.files` that it exported, and writes the manifest again.
 
 The export stops without copying anything when the folder has no manifest, or when an export path is forbidden or missing from the application:
 

@@ -158,7 +158,7 @@ An email already in use answers `422 Unprocessable Content` with the `unique` co
 
 The `cart_id` sent at registration or login never makes the call fail. The API attaches the cart when it is an open cart that belongs to no customer, or to this customer, and ignores it otherwise: an unknown ID, a completed cart or a cart of another customer.
 
-When the customer already has an open cart, the guest cart is merged into it and `meta.cart_id` is the ID of that existing cart, not the one you sent. When the guest cart cannot be attached, for example because its payment session is already collected, `meta.cart_id` is the guest cart ID. Without `cart_id`, `meta.cart_id` is the latest open cart of the customer, or `null` when there is none. In every case, `meta.cart_id` is the cart your storefront uses from then on.
+When the customer already has an open cart on the same [sales channel](/3.x/channels#what-the-channel-changes) as the guest cart, the guest cart is merged into it and `meta.cart_id` is the ID of that existing cart, not the one you sent. An open cart of another channel is left aside, and the guest cart becomes a cart of the customer. When the guest cart cannot be attached, for example because its payment session is already collected, `meta.cart_id` is the guest cart ID. Without `cart_id`, `meta.cart_id` is the latest open cart of the customer on the channel of the request, or `null` when there is none. In every case, `meta.cart_id` is the cart your storefront uses from then on.
 
 ## Logging In
 

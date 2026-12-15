@@ -112,7 +112,7 @@ The API answers `200 OK` with the options and a `meta.warnings` list:
 }
 ```
 
-The `id` of an option is `{carrier_code}:{service_code}`, the value the storefront sends back to choose it. The options are computed for each request and never stored, so their IDs and prices can change between two calls.
+The `id` of an option is `{carrier_code}:{service_code}`, the value the storefront sends back to choose it: send it as the list returns it, never one built by hand. The options are computed for each request and never stored, so their IDs and prices can change between two calls.
 
 <Attributes title="shipping-options attributes">
 
@@ -125,7 +125,7 @@ The `id` of an option is `{carrier_code}:{service_code}`, the value the storefro
 </Field>
 
 <Field name="carrier_code" type="string">
-  Slug of the carrier.
+  Slug of the carrier, or its name when it has no slug. A live rate carries the slug too, not the code of its driver.
 </Field>
 
 <Field name="service_code" type="string">
@@ -173,7 +173,7 @@ An empty list does not always mean the same thing, and `meta.warnings` explains 
 |-----------|---------|---------|
 | No line of the cart ships | None | None: the cart needs no shipping method |
 | The country of the shipping address is outside the zone of the cart | None | "The shipping address is outside the cart zone. Choose the zone of its country." |
-| No inventory location can be the origin of a shipment | Fixed-price options only | "Live carrier rates are unavailable: no inventory location can act as the shipment origin." |
+| No inventory location can be the origin of a shipment: none exists, or the [origin location](/3.x/locations#default-location) has no country or street address | Fixed-price options only | "Live carrier rates are unavailable: no inventory location can act as the shipment origin." |
 | A carrier did not answer | The options of the other carriers | "Rates from "UPS" are temporarily unavailable." |
 | A carrier quoted in another currency | The options in the cart currency | "Options priced in USD were removed: the cart is priced in EUR." |
 
@@ -536,6 +536,7 @@ The API answers `201 Created` with the session. With Stripe, its `id` is the Pay
 | 422 | `price_missing` | A line has no price in the cart currency anymore |
 | 422 | `quantity_rule_violated` | A quantity breaks a rule of its price, details in `meta` |
 | 422 | `shipping_method_required` | The cart has no shipping method |
+| 422 | `shipping_address_required` | The cart has products to ship and no shipping address |
 | 422 | `shipping_option_unavailable` | The shipping option is no longer quoted |
 | 422 | `shipping_price_changed` | The shipping option costs more |
 | 422 | `cart_nothing_to_collect` | The total is zero |
@@ -579,19 +580,20 @@ The API checks the cart before it calls the provider. Each failure answers with 
 | `price_missing` | 422 | `/data/attributes/cart` | A line has no price in the cart currency anymore: remove it |
 | `quantity_rule_violated` | 422 | `/data/attributes/cart` | A quantity breaks a rule of its price, details in `meta` |
 | `shipping_method_required` | 422 | `/data/attributes/shipping_method` | Set a shipping method |
+| `shipping_address_required` | 422 | `/data/attributes/shipping_address` | Set a shipping address on the cart |
 | `shipping_option_unavailable` | 422 | `/data/attributes/shipping_method` | The option is no longer quoted: choose another one |
 | `shipping_price_changed` | 422 | `/data/attributes/shipping_method` | The option costs more: set the shipping method again to accept the new price |
 | `shipping_provider_unavailable` | 503 | | The carrier did not answer: retry after `Retry-After` (5 seconds) |
-| `cart_nothing_to_collect` | 422 | `/data/attributes/cart` | The total is zero |
+| `cart_nothing_to_collect` | 422 | `/data/attributes/cart` | The total is zero: complete the cart without a session |
 | `payment_provider_unavailable` | 503 | | The provider did not answer: retry after `Retry-After` (5 seconds) |
 | `payment_session_in_progress` | 409 | | Another request holds the cart: retry after `Retry-After` (3 seconds) |
 | `payment_session_collected` | 409 | | The payment was collected meanwhile: complete the cart |
 
-A completed cart answers the generic `conflict` code on this endpoint, where every other endpoint answers `cart_completed`: treat both the same way. A cart with a total of zero, after a 100% promotion for example, cannot open a session, and completing it with an online method answers `payment_session_required`: such a cart can only be completed with a `manual` method.
+A completed cart answers the generic `conflict` code on this endpoint, where every other endpoint answers `cart_completed`: treat both the same way. A cart with a total of zero, after a 100% promotion for example, needs no session and cannot open one: complete it directly, with any payment method, and the order is placed with `payment_status: "paid"`.
 
 ## Completing the Cart
 
-Completing the cart places the order. The API checks the cart one last time, reserves the stock, records the payment session on the order and marks the cart as completed. Call it once the provider has confirmed the payment: with Stripe, on the page Stripe sends the customer back to (`return_url`). For a `manual` method, call it when the customer confirms the order.
+Completing the cart places the order. The API checks the cart one last time, reserves the stock, records the payment session on the order and marks the cart as completed. Call it once the provider has confirmed the payment: with Stripe, on the page Stripe sends the customer back to (`return_url`). For a `manual` method, or a cart whose total is zero, call it when the customer confirms the order.
 
 <Endpoint id="post-store-carts-cartid-complete" method="POST" path="/store/carts/{cartId}/complete" auth="owner" limit="checkout">
 
@@ -636,9 +638,14 @@ The API answers `201 Created` with the order, and its items when the request ask
             "shipping_status": "unfulfilled",
             "total": 16200,
             "tax_amount": 2815,
+            "tax_inclusive": true,
             "shipping_amount": 690,
+            "shipping_tax_total": 115,
+            "shipping_carrier_name": "Colissimo",
+            "shipping_service_name": "Colissimo Home",
             "price_amount": 16890,
             "currency_code": "EUR",
+            "email": null,
             "created_at": "2026-11-19T10:24:31+00:00"
         },
         "relationships": {
@@ -679,7 +686,7 @@ Completing a cart that is already completed answers `200 OK` with the same order
 </Field>
 
 <Field name="payment_status" type="string">
-  `pending` until the provider confirms, then `authorized`, `paid`, `partially_refunded`, `refunded` or `voided`.
+  `pending` until the provider confirms, then `authorized`, `paid`, `partially_refunded`, `refunded` or `voided`. An order whose total is zero is `paid` from the start.
 </Field>
 
 <Field name="shipping_status" type="string">
@@ -694,8 +701,24 @@ Completing a cart that is already completed answers `200 OK` with the same order
   Tax of the order, in cents, the tax on shipping included.
 </Field>
 
+<Field name="tax_inclusive" type="boolean">
+  Whether the prices of the order include tax: the [mode of the tax zone](/3.x/taxes#inclusive-vs-exclusive-taxes) of the cart, `false` when no tax zone applies.
+</Field>
+
 <Field name="shipping_amount" type="integer, null">
   Shipping price, in cents.
+</Field>
+
+<Field name="shipping_tax_total" type="integer">
+  The part of `tax_amount` charged on shipping, in cents, `0` when the shipping carries no tax. The tax of the lines is not in it.
+</Field>
+
+<Field name="shipping_carrier_name" type="string, null">
+  Name of the carrier the delivery was bought from, such as `Colissimo`. `null` when the order has no carrier.
+</Field>
+
+<Field name="shipping_service_name" type="string, null">
+  Name of the shipping service the customer chose: the name of the shipping option, or the service of a live rate. `null` when the order has no shipping method.
 </Field>
 
 <Field name="price_amount" type="integer">
@@ -707,7 +730,7 @@ Completing a cart that is already completed answers `200 OK` with the same order
 </Field>
 
 <Field name="email" type="string, null">
-  Contact email of the order.
+  Contact email of the order, returned only to the signed-in customer who placed it. A guest checkout gets `null`.
 </Field>
 
 <Field name="created_at" type="string">
@@ -729,9 +752,10 @@ The email of the order is the email of the cart, or the account email of the cus
 | 422 | `payment_method_required` | The cart has no payment method |
 | 422 | `email_required` | A guest cart has no email |
 | 422 | `shipping_method_required` | The cart has no shipping method |
+| 422 | `shipping_address_required` | The cart has products to ship and no shipping address |
 | 422 | `shipping_option_unavailable` | The shipping option is no longer quoted |
 | 422 | `shipping_price_changed` | The shipping option costs more |
-| 422 | `payment_session_required` | An online payment method has no payment session |
+| 422 | `payment_session_required` | An online payment method has no payment session and the total is not zero |
 | 422 | `payment_session_mismatch` | The cart changed since the session opened |
 | 422 | `price_changed` | A price went up |
 | 422 | `price_missing` | A line has no price |
@@ -751,7 +775,7 @@ The email of the order is the email of the cart, or the account email of the cus
 
 ### Payment Status After Placement
 
-The order starts with `payment_status: "pending"`, and the provider's events, received on the payment webhook, move it. With Stripe, the browser confirms the payment before the storefront completes the cart, so the event often arrives first: the API applies the events that arrived before the order during the complete call, and the response can already show `authorized` or `paid`. When `shopper.payment.reconciliation.pull_on_completion` is on (the default), the API also queues a check of the payment at the provider. A confirmation page shows the order as awaiting payment until the status moves.
+The order starts with `payment_status: "pending"`, and the provider's events, received on the payment webhook, move it. An order whose total is zero has nothing to collect: it is placed with `payment_status: "paid"`, which dispatches `OrderPaid` and sends the `order.paid` webhook. With Stripe, the browser confirms the payment before the storefront completes the cart, so the event often arrives first: the API applies the events that arrived before the order during the complete call, and the response can already show `authorized` or `paid`. When `shopper.payment.reconciliation.pull_on_completion` is on (the default), the API also queues a check of the payment at the provider. A confirmation page shows the order as awaiting payment until the status moves.
 
 An order still unpaid 24 hours after it was placed through an online method is cancelled by the hourly `shopper:orders:reclaim` command, which cancels the payment at the provider and puts the stock back on sale. The delay is `shopper.orders.reclaim_pending_after_hours`. Orders paid with a `manual` method are never cancelled this way.
 
@@ -765,6 +789,7 @@ The complete call runs the checks of the payment session again, and adds its own
 | `payment_method_required` | 422 | `/data/attributes/payment_method` | Set a payment method |
 | `email_required` | 422 | `/data/attributes/email` | Set an email on the cart |
 | `shipping_method_required` | 422 | `/data/attributes/shipping_method` | Set a shipping method |
+| `shipping_address_required` | 422 | `/data/attributes/shipping_address` | Set a shipping address on the cart |
 | `shipping_option_unavailable` | 422 | `/data/attributes/shipping_method` | Choose another shipping option |
 | `shipping_price_changed` | 422 | `/data/attributes/shipping_method` | Set the shipping method again to accept the new price |
 | `shipping_provider_unavailable` | 503 | | Retry after `Retry-After` (5 seconds) |
@@ -781,7 +806,7 @@ The complete call runs the checks of the payment session again, and adds its own
 | `payment_session_in_progress` | 409 | | Retry after `Retry-After` (3 seconds) |
 | `payment_provider_unavailable` | 503 | | Retry after `Retry-After` (5 seconds) |
 
-The three promotion errors cancel the open payment session, so the storefront opens a new one for the new total before it completes the cart again.
+The three promotion errors leave the cart recalculated without the promotion. With a provider, they also cancel the open payment session, so the storefront opens a new one for the new total before it completes the cart again. A manual payment method has no session: show the new total, and complete the cart again once the customer accepts it, which places the order at that total.
 
 ## Price, Stock and Shipping Changes
 
@@ -795,6 +820,7 @@ Time passes between the basket and the payment: a price changes in the admin pan
 | The shipping price went up | `422 shipping_price_changed` | `422 shipping_price_changed` |
 | The shipping price went down | The cart takes the new price | The cart takes the new price |
 | The shipping option is gone | `422 shipping_option_unavailable` | `422 shipping_option_unavailable` |
+| A promotion ended or ran out | No error | `422 promotion_not_applicable`, `422 promotion_limit_reached` or `422 promotion_budget_reached`, unless the provider collected the payment |
 
 On `price_changed`, the cart already holds the new prices: read it again, show the new total to the customer, and open the payment session again once they accept it. On `shipping_price_changed`, the cart keeps the old shipping price until the storefront sets the shipping method again.
 

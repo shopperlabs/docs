@@ -235,7 +235,7 @@ These codes come from adding and updating lines, changing the currency of a cart
 
 | Code | Status | Pointer | When it happens | What to do |
 |------|--------|---------|-----------------|------------|
-| `purchasable_unavailable` | 422 | `purchasable_id` | No product or variant with this ID can be bought: it does not exist, its product is not published, or the product is external | Refresh the product page |
+| `purchasable_unavailable` | 422 | `purchasable_id` | No product or variant with this ID can be bought: it does not exist, its product is not published or not sold on the channel of the cart, or the product is external | Refresh the product page |
 | `variant_required` | 422 | `purchasable_id` | The ID is the one of a product sold through its variants | Send the ID of a variant, with `purchasable_type` set to `variant` |
 | `price_missing` | 422 | `purchasable_id`, `currency_code` or `cart` | The product has no price in the cart currency: when the line is added, when the cart moves to another currency, or at checkout | Remove the line, or keep the cart in its currency |
 | `price_changed` | 422 | `cart` | At checkout or when a payment session opens, the price of a line went up since it was added. The cart already holds the new prices; a lower price is applied without an error | Show the new total and ask the customer to confirm |
@@ -252,7 +252,7 @@ These codes come from the state of the cart as a whole:
 | `cart_completed` | 409 | | A change to a cart that is already an order | Read the order, and start a new cart |
 | `cart_line_locked` | 409 | | A change to a line whose price the merchant set by hand: a new quantity, the same product added again, or a new currency for the cart | Leave the line as it is, or remove it |
 | `cart_line_metadata_conflict` | 422 | `metadata` | The product is already in the cart with other `metadata` | Update that line, or remove it first |
-| `cart_nothing_to_collect` | 422 | `cart` | A payment session on a cart whose total is zero | Set a manual payment method, which needs no session, and complete the cart |
+| `cart_nothing_to_collect` | 422 | `cart` | A payment session on a cart whose total is zero | Complete the cart without a payment session |
 | `email_required` | 422 | `email` | Checkout of a guest cart without an email. A customer's cart uses the email of the account | Set the email on the cart |
 
 ### Promotions
@@ -274,6 +274,7 @@ These codes come from choosing a shipping option and from checking out a cart th
 | Code | Status | Pointer | When it happens | What to do |
 |------|--------|---------|-----------------|------------|
 | `shipping_method_required` | 422 | `shipping_method` | Checkout or a payment session on a cart with products to ship and no shipping option | Set a shipping method |
+| `shipping_address_required` | 422 | `shipping_address` | Checkout or a payment session on a cart with products to ship and no shipping address | Set a shipping address on the cart |
 | `shipping_option_unavailable` | 422 | `option_id` or `shipping_method` | The option is not among the options quoted for the cart, or no longer is at checkout | List the shipping options again and choose another one |
 | `shipping_price_changed` | 422 | `shipping_method` | At checkout, the carrier quotes the chosen option higher than when it was set | Set the shipping method again to accept the new price |
 | `shipping_provider_unavailable` | 503 | | The carrier of the chosen option did not answer | Retry after `Retry-After` (5 seconds) |
@@ -290,7 +291,7 @@ These codes come from choosing a payment method, opening a payment session and c
 | `payment_provider_unavailable` | 503 | | The payment provider did not answer when the session opened, or when a change to the cart had to cancel the open payment | Retry after `Retry-After` (5 seconds) |
 | `payment_session_in_progress` | 409 | | Another request holds the payment session of the cart, such as a second click on the pay button | Retry after `Retry-After` (3 seconds) |
 | `payment_session_collected` | 409 | | A change to the cart, or a new payment session, after the payment of the cart was collected | Complete the cart |
-| `payment_session_required` | 422 | `payment_session` | Checkout with a payment method that needs a session, before one was opened | Open a payment session |
+| `payment_session_required` | 422 | `payment_session` | Checkout with a payment method that needs a session, on a cart whose total is not zero, before one was opened | Open a payment session |
 | `payment_session_mismatch` | 422 | `payment_session` | Checkout of a cart whose total changed since the payment session opened | Open a new payment session and pay again |
 | `payment_released` | 422 | `cart` | At checkout, a product ran out of stock after the payment was collected. The payment is refunded and the session cleared | Update the cart and pay again |
 

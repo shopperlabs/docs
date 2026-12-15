@@ -54,7 +54,7 @@ The left side of the page contains three sections:
 
 **Products**. The items in the order with their thumbnail, name, quantity, fulfillment status badge, and price. Use the **Per page** menu to show 3, 5, or 10 items at a time.
 
-**Order summary**. Under **Payment Details**: the payment status and the **Payment Method**, the **Subtotal** with the number of items (marked **Incl. tax** or **Excl. tax** according to your tax settings), the **Shipping Type** and **Shipping Fee**, the **Tax** (the tax on the products and on shipping, shown as **Not available** when the order has none), and the **Total**. When the order has refunds, each one is listed below the total with its date and reason, followed by **Net collected** (see [After the Refund](/3.x/user-guide/sales/refunds#after-the-refund)).
+**Order summary**. Under **Payment Details**: the payment status and the **Payment Method**, the **Subtotal** with the number of items (marked **Incl. tax** or **Excl. tax** as the prices were when the order was placed, with no mark on orders placed before your store recorded it), the **Shipping Type** (the carrier and the service the customer chose) and **Shipping Fee**, the **Tax** (the tax on the products and on shipping, shown as **Not available** when the order has none), then **Shipping Tax**, the part of that tax charged on shipping, and the **Total**. The **Shipping Tax** line only shows when the order paid for shipping to an address in a [tax zone](/3.x/user-guide/store-setup/taxes#taxing-shipping), with 0.00 when a 0% rate exempts shipping. When the order has refunds, each one is listed below the total with its date and reason, followed by **Net collected** (see [After the Refund](/3.x/user-guide/sales/refunds#after-the-refund)).
 
 ### Sidebar
 
@@ -124,13 +124,15 @@ The actions available depend on the current state of the order. They appear in t
 
 <Screenshot src="/images/v3/order-capture-button.png" alt="The order header with the Capture payment and Archive buttons." />
 
-Appears when the payment status is **Authorized** and the order is not cancelled or archived. Clicking it charges the customer for the authorized amount. A confirmation dialog appears, since this action cannot be undone.
+Appears when the payment status is **Authorized**, the order is not cancelled or archived, and the order still has its payment method. Clicking it charges the customer for the authorized amount. A confirmation dialog appears, since this action cannot be undone.
 
 After capture, the payment status changes to **Paid** and the button disappears. If the payment provider refuses the capture, an error message tells you so and the status stays **Authorized**.
 
 ### Archive
 
-Appears when the order is not completed, not paid, and not archived. After you confirm, the order moves to the **Archived** tab and you return to the order list.
+Appears when the order is not completed or archived and its payment is not **Paid** or **Partially refunded**. After you confirm, the order moves to the **Archived** tab and you return to the order list.
+
+Archiving also releases a payment you have not collected yet, such as a card authorization, and returns to stock the items not shipped yet and the items of a returned package. An order that **Cancel Order** could still cancel is cancelled first, which also sends the **order.cancelled** event to your [webhooks](/3.x/user-guide/store-setup/webhooks). If the payment was collected in the meantime or the payment provider cannot be reached, the order stays as it is and a message tells you why.
 
 <Warning>
 An archived order leaves the order count of your dashboard. Use this for orders that will never be fulfilled, like spam or test orders.
@@ -146,8 +148,8 @@ The dropdown contains context-sensitive actions:
 |--------|-----------------|--------------|
 | **Start processing** | Order is **New** | Changes order status to Processing. The items' fulfillment status does not change |
 | **Mark as paid** | Payment is **Payment pending** or **Voided**, and the order is not cancelled or archived | Changes payment status directly to Paid (without going through the payment provider). A **New** order also moves to Processing. Only confirm it if you collected the payment outside of Shopper |
-| **Mark complete** | Order is **Processing** and payment is **Paid** | Changes order status to Completed |
-| **Cancel Order** | Order is not completed, cancelled, or archived, and no item has been delivered or returned | Cancels the order, records the cancellation date and returns its items to stock. It does not refund the customer: refund the payment with **Refund** (see [Refunds](#refunds)) |
+| **Mark complete** | Order is **Processing** and payment is **Paid** or **Partially refunded** | Changes order status to Completed |
+| **Cancel Order** | Order is not completed, cancelled, or archived, and no item has been delivered or returned | Releases a payment you have not collected yet, such as a card authorization, then cancels the order, records the cancellation date and returns to stock the items not shipped yet. Shipped items stay out of stock until their package is marked **Returned**. It does not refund a payment you collected: refund it with **Refund** (see [Refunds](#refunds)). If the payment was collected in the meantime or the payment provider cannot be reached, the order is not cancelled and a message tells you why |
 
 ### Refunds
 
@@ -165,7 +167,7 @@ When an order has items that haven't been shipped yet, the **Create Shipping Lab
 
 Clicking it opens the **Create Shipping Label** panel, where you:
 
-1. **Choose the Carrier Service**. Pick one of your enabled carriers. The field starts with the carrier of the shipping option the customer chose
+1. **Choose the Carrier Service**. Pick one of your enabled carriers. The field starts with the carrier the customer chose at checkout
 2. **Add tracking info** (optional). Enter a **Tracking number** and a **Tracking URL**
 3. **Check the Items to fulfill**. Every item not yet in a shipment is listed with its product, quantity, and price. Remove the items that are not in this package with the trash icon; at least one item must stay
 
@@ -212,7 +214,7 @@ Here's how a standard order moves through the system:
     Record tracking events under **Sales > Orders > Shipments** as the carrier provides updates (see [Adding Tracking Events](/3.x/user-guide/sales/shipments#adding-tracking-events)). When you record **Picked up**, the shipping status changes to **Shipped** (or **Partially shipped** if some items are not in a shipment yet).
   </Step>
   <Step title="Delivery confirmed">
-    [Mark the shipment as delivered](/3.x/user-guide/sales/shipments#marking-as-delivered). Once every item is delivered, a **Processing** order that is **Paid** changes to **Completed** automatically. If the payment arrives after the delivery, the order completes when it is paid.
+    [Mark the shipment as delivered](/3.x/user-guide/sales/shipments#marking-as-delivered). Once every item is delivered, a **Processing** order whose payment is **Paid** or **Partially refunded** changes to **Completed** automatically. If the payment arrives after the delivery, the order completes when it is paid.
   </Step>
 </Steps>
 

@@ -188,13 +188,13 @@ To load the stock of one location for a whole listing in one query, use `loadSto
 
 One location at most is the default. When a location is saved with `is_default` set to `true`, Shopper sets `is_default` to `false` on every other location. Nothing requires a default to exist: a store can save its only location with `is_default` set to `false`.
 
-The setup wizard creates the default location when the merchant submits it, from the store name, email, street address, postal code, state, city, phone number and country. Its code is the store name as a slug.
+The setup wizard creates the default location when the merchant submits it, from the store name, email, street address, postal code, state, city, phone number and country. The wizard does not require the country: a default location saved without one gets no live carrier rates until the merchant sets it on the location, whose form requires a country. Its code is the store name as a slug.
 
 Shopper reads the default location in three places:
 
 - When the merchant creates a product or a variant in the admin panel with an initial quantity, the quantity is recorded at the default location. With no default location, the product is created without stock.
 - The product import records the imported quantities at the default location, and ignores them when there is none, as described in [Import](/3.x/import#stock-and-weight).
-- The Store API uses the default location as the origin address when it asks a carrier for live rates. With no default location, it uses the location with the lowest `priority`. The [Carriers](/3.x/carriers#calculating-shipping-rates) page describes the rate request.
+- The Store API uses the default location as the origin address when it asks a carrier for live rates. With no default location, it uses the location with the lowest `priority`, the first one created on a tie. It does not fall back to another location when the one it picks cannot serve. The [Carriers](/3.x/carriers#calculating-shipping-rates) page describes the rate request.
 
 <Warning>
 Deleting a location deletes its inventory history rows and its stock levels with it. The `stock` of each product drops by the quantity the location held, and no movement records that loss. Move the stock to another location before you delete one, as shown in [How Locations Connect to Stock](#how-locations-connect-to-stock).
@@ -214,7 +214,7 @@ The default resolver returns every location, ordered by `priority` (lowest first
 
 The reserver locks the product row, asks the allocator for the split, and records one `decreaseStock()` movement per location, with the event "Reserved for order" and the order as reference. When the locations together hold less than the quantity, it records nothing and the order is refused with a `Shopper\Cart\Exceptions\InsufficientStockException`. A product that allows backorders is not refused as long as one location exists: when the stock is short, the reserver draws the whole quantity from the first location of the resolver, whose stock goes negative.
 
-The cart itself checks the total stock of a product across every location when a customer adds it, as described in [Stock Validation](/3.x/cart#stock-validation). When an order is cancelled, a queued listener puts each reserved quantity back at the location it was taken from, with the event "Released from cancelled order". Unpaid orders are cancelled the same way when they expire, as described in [Reclaiming Pending Orders](/3.x/orders#reclaiming-pending-orders).
+The cart itself checks the total stock of a product across every location when a customer adds it, as described in [Stock Validation](/3.x/cart#stock-validation). When an order is cancelled or archived, a queued listener puts the reserved quantity of each item not shipped yet back at the location it was taken from, with the event "Released from cancelled order". An item already shipped keeps its stock out of sale. When a package of the cancelled order is picked up later, the listener takes its quantity again with "Reserved for order", and when a package comes back as Returned, it puts the quantity back. Unpaid orders are cancelled the same way when they expire, as described in [Reclaiming Pending Orders](/3.x/orders#reclaiming-pending-orders).
 
 ### Custom Inventory Resolver
 
@@ -364,7 +364,7 @@ The distance is an approximation that ranks locations correctly within a country
 
 Shopper dispatches no location event of its own. Listen to the Eloquent model events instead. They are dispatched under the core class name as well, so a listener registered on `Shopper\Core\Models\Inventory` keeps firing after you swap the model. The [Events](/3.x/events#listening-to-events) page covers listeners and queues.
 
-Stock movements at a location dispatch no event either. The restock of a cancelled order runs in `Shopper\Core\Listeners\Orders\RestoreOrderStockListener`, a queued listener of the `OrderCancelled` event.
+Stock movements at a location dispatch no event either. The restock of a cancelled or archived order runs in `Shopper\Core\Listeners\Orders\RestoreOrderStockListener`, a queued listener of the `OrderCancelled`, `OrderArchived` and `OrderShipmentEventRecorded` events.
 
 ## Permissions
 
@@ -385,4 +385,4 @@ Merchants manage locations under Settings, Inventories, at `/cpanel/setting/loca
 
 ## From a Storefront
 
-The Store API does not expose locations: no endpoint lists them, and products return their total stock only. The only use of a location in the Store API is the origin address of live carrier rates. When no location can serve as the origin, because none exists or the chosen one has no street address, the shipping options of a cart carry the warning "Live carrier rates are unavailable: no inventory location can act as the shipment origin." The Store API [Checkout](/3.x/store-api/checkout#empty-lists-and-warnings) guide covers these warnings.
+The Store API does not expose locations: no endpoint lists them, and products return their total stock only. The only use of a location in the Store API is the origin address of live carrier rates. When no location can serve as the origin, because none exists or the chosen one has no country or no street address, the shipping options of a cart keep their fixed-price options and carry the warning "Live carrier rates are unavailable: no inventory location can act as the shipment origin." The Store API [Checkout](/3.x/store-api/checkout#empty-lists-and-warnings) guide covers these warnings.

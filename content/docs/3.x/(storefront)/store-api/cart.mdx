@@ -267,7 +267,7 @@ Adding the same variant again adds to the quantity of its existing line instead 
 
 A product that has variants is sold through them. Adding such a product with `purchasable_type: "product"` answers `422 variant_required` on `/data/attributes/purchasable_id`: the storefront asks the customer for a size or a color and adds the variant. The [Catalog](/3.x/store-api/catalog) guide shows how to read the variants of a product, and [Product Variants](/3.x/product-variants) explains how they are built.
 
-The API accepts a product when it is published and not an external product, and a variant when its product is published. Anything else answers `422 purchasable_unavailable` on `/data/attributes/purchasable_id`. A purchasable that has prices, but none in the cart currency, answers `422 price_missing` on `/data/attributes/purchasable_id`.
+The API accepts a product when it is published, not an external product, and attached to the [sales channel](/3.x/channels#what-the-channel-changes) of the cart, or of the request when the cart has none. It accepts a variant when its product is published and attached to that channel. Anything else answers `422 purchasable_unavailable` on `/data/attributes/purchasable_id`. A purchasable that has prices, but none in the cart currency, answers `422 price_missing` on `/data/attributes/purchasable_id`.
 
 ### Stock and Quantity Rules
 
@@ -754,7 +754,7 @@ The address does not change the zone of the cart. When the country is outside th
 
 ## Promotion Codes
 
-A promotion code entered by the customer is checked against the whole cart before it is kept: its currency, zone, dates, eligible products, minimum amount or quantity, usage limits, and the status and budget of its campaign. A code that cannot apply is refused and leaves the cart as it was. Automatic promotions need no request: they appear in `promotions` as soon as the cart qualifies. The [Discounts](/3.x/discounts) page describes how promotions are set up.
+A promotion code entered by the customer is checked against the whole cart before it is kept: its currency, zone, dates, eligible products, minimum amount or quantity, usage limits, and the status and budget of its campaign. A code that cannot apply is refused and leaves the cart as it was. Automatic promotions need no request: they appear in `promotions` as soon as the cart qualifies, and leave it with their discount at the next calculation once the cart no longer qualifies or the promotion has ended. While the cart holds a payment session with a provider, its promotions stay as they are, so the amount being paid does not move. When one of them ends before the order is placed, [completing the cart](/3.x/store-api/checkout#completing-the-cart) keeps it unless the provider reports the payment as not collected. In that case it answers `422 promotion_not_applicable`, releases the payment session and recalculates the cart without the promotion. The [Discounts](/3.x/discounts) page describes how promotions are set up.
 
 <Endpoint id="post-store-carts-cartid-promotion" method="POST" path="/store/carts/{cartId}/promotion" auth="owner" limit="checkout">
 

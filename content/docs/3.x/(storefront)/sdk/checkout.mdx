@@ -122,7 +122,7 @@ A driver that collects on its own page returns a `redirect_url` instead of a cli
 
 ## Completing the Cart
 
-`cart.complete()` places the order. Call it on the page behind `return_url`, once Stripe has confirmed the payment, or when the customer confirms the order for a `manual` method. Ask for the `items` include to show the order lines. This function places the order, keeps its ID for the confirmation page and forgets the cart ID:
+`cart.complete()` places the order. Call it on the page behind `return_url`, once Stripe has confirmed the payment, or when the customer confirms the order for a `manual` method or a cart whose total is zero. Ask for the `items` include to show the order lines. This function places the order, keeps its ID for the confirmation page and forgets the cart ID:
 
 ```ts title="checkout/complete.ts"
 import { sdk } from '@/lib/shopper'

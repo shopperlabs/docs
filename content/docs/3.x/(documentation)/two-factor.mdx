@@ -107,6 +107,27 @@ When a user with two-factor authentication enters a correct email and password, 
 
 The password is checked again with the code, and the form allows five attempts per minute across both steps. After a password reset, a user with two-factor authentication goes back to the login page and signs in with a code, instead of being signed in by the reset.
 
+Each code from the app signs in once. When the default code provider accepts a code, it holds a cache lock on it for as long as the code stays valid, so the same code is refused the second time, even when it comes from another browser. The user waits for the app to show the next code.
+
+<Warning>
+The lock goes through the default cache store of your application, which must support atomic locks: `database`, `redis`, `memcached`, `dynamodb` or `file`. When the admin panel runs on several servers, they must share that store: with `file`, each server keeps its own locks, and a code used on one server is accepted once more by each of the others. The `array` and `null` stores keep no lock between requests, so a used code is never refused.
+</Warning>
+
+While `2fa_enabled` is `true`, the admin panel accepts a user who has two-factor authentication only after one of its own sign-ins: the login page with a code or a recovery code, or a passkey. Each one stores the user's ID in the session under the `shopper.auth.user` key. The `Authenticate` middleware of the admin panel compares it with the signed-in user on every admin request, Livewire requests included. When the key is missing or holds another ID, Shopper signs the user out, invalidates the session and redirects to the login page. Any sign-in on the admin guard removes the key, so a sign-in made outside the admin panel, such as the login of a storefront that shares the `web` guard, does not open it. Turning two-factor authentication on from the profile page stores the key, so the session of that user stays open.
+
+### Signing In from Your Own Code
+
+Code that signs a user in to the admin panel without its login page, such as a single sign-on callback or an impersonation tool, stores the key itself, or a user with two-factor authentication is signed out on their first admin request. Store it only once your code has checked a second factor, or trusts the one of the identity provider. This sign-in stores the key after the login, because the login removes it:
+
+```php
+use Shopper\Facades\Shopper;
+
+Shopper::auth()->login($user);
+
+session()->regenerate();
+session()->put('shopper.auth.user', $user->getAuthIdentifier());
+```
+
 ## Disabling Two-Factor Authentication
 
 The **Disable** button of the Two Factor Authentication section asks for the password, then deletes the secret and the recovery codes. The next sign-in asks for the password only. Turning two-factor authentication on again creates a new secret, so the user scans a new QR code.
@@ -223,6 +244,8 @@ public function register(): void
 }
 ```
 
+The login page only checks whether `verify()` returns a truthy value. The refusal of a code that was already used lives in the default provider, with the cache lock described in [Logging In with Two-Factor Authentication](#logging-in-with-two-factor-authentication), so a replacement must refuse a code it already accepted itself.
+
 ## Events
 
 Shopper dispatches `Shopper\Events\TwoFactor\TwoFactorAuthenticationEnabled` when a user turns two-factor authentication on from their profile page. The event carries the user in `$event->user`. A store that keeps a security log records it with a listener:
@@ -255,3 +278,5 @@ Each team member manages both methods from the My profile page, opened from the 
 ## From a Storefront
 
 The Store API does not expose two-factor authentication or passkeys: no endpoint enables them, lists recovery codes or registers a passkey. A storefront that wants a second factor for customers builds it in the application, for example with Laravel Fortify, whose columns no longer collide with Shopper's. The Store API [Authentication](/3.x/store-api/authentication#logging-in) guide covers the login.
+
+A storefront that signs customers in with the session on the `web` guard, the default guard of the admin panel, does not open the admin panel for a user with two-factor authentication. When that user opens the admin panel, Shopper signs them out of both and shows the admin login page, as described in [Logging In with Two-Factor Authentication](#logging-in-with-two-factor-authentication).

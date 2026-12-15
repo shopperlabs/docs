@@ -4,11 +4,11 @@ sidebarTitle: Overview
 description: TypeScript types for the resources of the Shopper Store API, shared by the JavaScript SDK and any TypeScript storefront.
 ---
 
-The `@shopperlabs/shopper-types` package holds the TypeScript types of the resources Shopper exposes, such as `Product`, `Cart`, `Order` and `Customer`, with the enums of their statuses and units. It contains type declarations, the enums and one helper function, and has no runtime dependency. The [JavaScript SDK](/3.x/sdk) returns these shapes from its methods, flattened from the JSON:API documents of the [Store API](/3.x/store-api).
+The `@shopperlabs/shopper-types` package holds the TypeScript types of the resources Shopper exposes, such as `Product`, `Cart`, `Order` and `Customer`, with the enums of their statuses and units. It contains type declarations, the enums and two helper functions, and has no runtime dependency. The [JavaScript SDK](/3.x/sdk) returns these shapes from its methods, flattened from the JSON:API documents of the [Store API](/3.x/store-api).
 
 ## Installation
 
-A storefront built on the SDK does not install this package: `@shopperlabs/shopper-sdk` depends on it and re-exports its types, as described in [Installation](/3.x/sdk#installation). Install it on its own for code that calls the Store API without the SDK, or to use the enums and `isNoDivisionCurrency()` as values. Run this command in the folder of your storefront:
+A storefront built on the SDK does not install this package: `@shopperlabs/shopper-sdk` depends on it and re-exports its types, as described in [Installation](/3.x/sdk#installation). Install it on its own for code that calls the Store API without the SDK, or to use the enums, `currencyDecimals()` and `isNoDivisionCurrency()` as values. Run this command in the folder of your storefront:
 
 ```bash
 npm install @shopperlabs/shopper-types
@@ -24,7 +24,7 @@ A storefront on the SDK imports the types from the SDK. The objects the SDK meth
 import type { Order, Product } from '@shopperlabs/shopper-sdk'
 ```
 
-The SDK re-exports the types only. An enum member or `isNoDivisionCurrency()` used as a value comes from `@shopperlabs/shopper-types`. This function compares the payment status of an order with a member of the `PaymentStatus` enum:
+The SDK re-exports the types only. An enum member, `currencyDecimals()` or `isNoDivisionCurrency()` used as a value comes from `@shopperlabs/shopper-types`. This function compares the payment status of an order with a member of the `PaymentStatus` enum:
 
 ```ts
 import { PaymentStatus, type Order } from '@shopperlabs/shopper-types'
@@ -34,7 +34,7 @@ export function isPaid(order: Order): boolean {
 }
 ```
 
-Every amount is an integer in cents, as in the Store API. The [Money](/3.x/money) page covers cents and formatting.
+Every amount is an integer in cents, in whole units for a zero-decimal currency or in thousandths for a three-decimal currency, as in the Store API. The [Money](/3.x/money) page covers these units and formatting.
 
 ## ResourceId
 
@@ -200,11 +200,19 @@ enum Volume {
 
 ## Helpers
 
-The package exports one function.
+The package exports two functions. They hold the same currency lists as the PHP helpers described on the [Money](/3.x/money#three-decimal-currencies) page.
+
+### currencyDecimals
+
+`currencyDecimals()` returns the number of decimals of the stored amount for a currency: `0` for a zero-decimal currency such as `JPY`, `3` for `BHD`, `JOD`, `KWD`, `LYD`, `OMR` and `TND`, and `2` for every other currency. Divide an amount by `10 ** currencyDecimals(currency)` to get the amount to display, as [Formatting in JavaScript](/3.x/money#formatting-in-javascript) does. This is the signature:
+
+```ts
+function currencyDecimals(currency: string): number
+```
 
 ### isNoDivisionCurrency
 
-`isNoDivisionCurrency()` returns `true` for a currency whose amounts have no cents, so an amount in cents is already the amount to display. The currencies are `BIF`, `CLP`, `DJF`, `GNF`, `HTG`, `JPY`, `KMF`, `KRW`, `MGA`, `PYG`, `RWF`, `VND`, `VUV`, `XAF`, `XAG`, `XAU`, `XDR`, `XOF` and `XPF`. [Formatting in JavaScript](/3.x/money#formatting-in-javascript) uses it to format an amount. This is the signature:
+`isNoDivisionCurrency()` returns `true` for a currency whose amounts have no cents, so an amount in cents is already the amount to display. The currencies are `BIF`, `CLP`, `DJF`, `GNF`, `JPY`, `KMF`, `KRW`, `MGA`, `PYG`, `RWF`, `VND`, `VUV`, `XAF`, `XAG`, `XAU`, `XDR`, `XOF` and `XPF`. The Haitian gourde (`HTG`) left this list in 3.0: its amounts are stored in cents. `currencyDecimals()` calls this function for its `0`. This is the signature:
 
 ```ts
 function isNoDivisionCurrency(currency: string): boolean

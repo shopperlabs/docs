@@ -58,7 +58,7 @@ Five skills cover the move to 3.x:
 |-------|------------------------|
 | `shopper-upgrade-permissions` | Moving permission names from underscores (`read_orders`) to dot notation (`orders.read`). |
 | `shopper-upgrade-config` | Reconciling the published config files with the 3.x ones: admin notifications, campaigns, themes, cart pipelines, the promotions limit, shipping rates cache, carrier driver packages and discount components. |
-| `shopper-upgrade-contracts` | Moving the `ShopperUser`, `Cart` and `CartLine` contracts to their new packages, and adding the methods now required on the `PaymentDriver` and `Order` contracts. |
+| `shopper-upgrade-contracts` | Moving the `ShopperUser`, `Cart` and `CartLine` contracts to their new packages, and adding the methods now required on the `PaymentDriver` and `Order` contracts, and renaming `Order::refund()` to `refunds()`. |
 | `shopper-upgrade-product-edit` | Moving overrides of the product edit screen from Livewire form components to pages, and registering sections in `config/shopper/components/product.php`. |
 | `shopper-upgrade-settings-namespace` | Moving custom settings pages from `Shopper\Settings\*` to `Shopper\Navigation\Setting\*`, and updating a published `config/shopper/settings.php`. |
 
@@ -66,7 +66,7 @@ The other four cover changes made during the 2.x releases, for a store that upgr
 
 | Skill | When the agent uses it |
 |-------|------------------------|
-| `shopper-upgrade-money-storage` | Moving storefront code to amounts stored in cents (Shopper 2.7). |
+| `shopper-upgrade-money-storage` | Moving storefront code to amounts stored in cents (Shopper 2.7), then guiding the dry runs of the [zero-decimal fix](/3.x/upgrade#zero-decimal-amounts) and of the [HTG and three-decimal conversion](/3.x/upgrade#htg-and-three-decimal-amounts), and replacing a hardcoded `100` with `10 ** currency_decimals($code)`. The developer runs the apply commands. |
 | `shopper-upgrade-filament-schemas` | Moving custom Filament components from `InteractsWithForms` to `InteractsWithSchemas`. |
 | `shopper-upgrade-slide-overs` | Moving custom slide-over components from Shopper's `SlideOverComponent` to the `laravelcm/livewire-slide-overs` package. |
 | `shopper-upgrade-two-factor-auth` | Replacing the `TwoFactorAuthenticatable` trait on the User model with the new two-factor interfaces. |

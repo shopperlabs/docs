@@ -478,7 +478,7 @@ The Store API exposes the approved reviews under the `store` prefix, set by `SHO
 | `GET /store/products/{slug}/reviews` | The approved reviews of a published product, paginated, newest first. Filter with `filter[rating]=5`, sort with `sort=rating` or `sort=-created_at` |
 | `GET /store/reviews` | The latest approved reviews across the store, for a testimonials block. Not paginated, capped at `latest_limit` |
 
-A review resource has the type `reviews` and carries `title`, `content`, `rating`, `is_recommended`, `created_at` and an `author` object. The author is reduced to a display name, the first name and the initial of the last name such as `Sarah K.`, and an `avatar` picture URL. The author's ID never leaves the API.
+A review resource has the type `reviews` and carries `title`, `content`, `rating`, `is_recommended`, `created_at` and an `author` object. The author is reduced to a display name, the first name and the initial of the last name such as `Sarah K.`, and an `avatar`: the URL of the photo the customer uploaded, or `null` when there is none, so the storefront draws its own fallback from the name. The author's ID and last name never leave the API.
 
 The product reviews endpoint adds the aggregates of the approved reviews to `meta`, so a product page needs one request:
 
@@ -506,7 +506,7 @@ The `rating` filter and the `created_at` and `rating` sorts of the product revie
 ],
 ```
 
-The review endpoints are not filtered by the channel of the request, as noted in [Channels](/3.x/channels#what-the-channel-changes), and they do not read the `review` feature flag: they keep answering after you disable reviews in the admin panel.
+The review endpoints show only the reviews of published products sold on the channel of the request, as noted in [Channels](/3.x/channels#what-the-channel-changes). They do not read the `review` feature flag: they keep answering after you disable reviews in the admin panel.
 
 The JavaScript SDK wraps both endpoints:
 

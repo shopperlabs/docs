@@ -57,7 +57,7 @@ The two tables take the [table prefix](/3.x/configuration#database-table-prefix)
 | `created_at` | timestamp | yes | null | Creation timestamp |
 | `updated_at` | timestamp | yes | null | Last update timestamp |
 
-The foreign keys of `carrier_options` have no delete rule, so the database refuses to delete a carrier that still has shipping options: delete its options first. Orders point to a shipping option through `shipping_option_id` and shipments to a carrier through `carrier_id`; both are set to `null` when the option or the carrier is deleted. Carriers are attached to zones through the `zone_has_relations` table.
+The foreign keys of `carrier_options` have no delete rule, so the database refuses to delete a carrier that still has shipping options: delete its options first. Orders point to a shipping option through `shipping_option_id` and to a carrier through `shipping_carrier_id`, and shipments to a carrier through `carrier_id`; each is set to `null` when the option or the carrier is deleted. The admin refuses to delete a carrier that has shipping options, shipments or orders, and a shipping option that an order used, soft-deleted orders included. These checks live in the admin only: `$carrier->delete()` in your own code is not checked. Carriers are attached to zones through the `zone_has_relations` table.
 
 ## Shipping Drivers
 
@@ -142,7 +142,7 @@ $isLive = $service->isDriverConfigured($carrier);
 $logo = $carrier->logo();
 ```
 
-`resolveDriver()` returns `null` for a carrier without a driver or with the `manual` driver. A carrier rates live when its driver is configured. Otherwise, including when its driver is missing credentials, it falls back to its shipping options in the zone, as a manual carrier does. `logo()` returns the logo URL of the carrier's driver; the manual driver returns the local delivery image of the admin panel.
+`resolveDriver()` returns `null` for a carrier without a driver, with the `manual` driver, or with a driver code that no driver is registered under. A carrier rates live when its driver is configured. Otherwise, including when its driver is missing credentials, it falls back to its shipping options in the zone, as a manual carrier does. `logo()` returns the logo URL of the carrier's driver; the manual driver returns the local delivery image of the admin panel, and so does a carrier whose driver is not registered. `canQuote($zone)` returns `true` when the zone has an enabled carrier that can quote, through a configured driver or an enabled shipping option of that carrier in the zone: the [setup guide](/3.x/dashboard#setup-guide) of the dashboard ticks its shipping step with it.
 
 `logo()` calls the resolver bound to `shopper.carrier.logo` in the service container, and returns `null` without `shopper/shipping` installed. Every manual carrier shows the same image. To give some carriers their own logo, bind your resolver in the `boot()` method of a service provider and fall back to the driver logo for the others:
 
@@ -246,10 +246,10 @@ Both methods return a collection of `Shopper\Shipping\DataTransferObjects\Shippi
 | Property | Type | Manual rate | Live rate |
 |----------|------|-------------|-----------|
 | `serviceCode` | `string\|int` | Public ID of the shipping option | Service code of the carrier, such as `03` for UPS Ground |
-| `serviceName` | `string` | Name of the option | Service name returned by the carrier |
+| `serviceName` | `string` | Name of the option | Service name returned by the carrier, cut to 255 characters |
 | `amount` | `int` | Price of the option, in cents | Quoted price, in cents |
 | `currency` | `string` | Currency of the zone, or the store default currency when no zone is given | Currency of the quote |
-| `carrierCode` | `string` | Slug of the carrier, or its name when it has no slug | Code the driver sets, `ups` for the UPS driver |
+| `carrierCode` | `string` | Slug of the carrier, or its name when it has no slug | Slug of the carrier, or its name when it has no slug, whatever code the driver sets |
 | `estimatedDays` | `?string` | `null` | Transit days, when the carrier returns them |
 | `estimatedDelivery` | `?string` | `null` | Delivery date, when the carrier returns it |
 | `priceType` | `string` | `flat` | `calculated` |
@@ -260,7 +260,7 @@ foreach ($rates as $rate) {
 }
 ```
 
-`formattedAmount()` formats the amount with `shopper_money_format()`, described on the [Money](/3.x/money) page, and `toArray()` returns the properties with snake_case keys. The Store API identifies a rate as `{carrierCode}:{serviceCode}`, such as `local-delivery:01J8Z3K2YB6Q9M4T5N7V0W1X2C` or `ups:03`.
+`formattedAmount()` formats the amount with `shopper_money_format()`, described on the [Money](/3.x/money) page, and `toArray()` returns the properties with snake_case keys. The Store API identifies a rate as `{carrierCode}:{serviceCode}`, such as `local-delivery:01J8Z3K2YB6Q9M4T5N7V0W1X2C` or `ups:03`. Both kinds of rate start with the carrier slug, so two carriers that use the same driver never share an ID.
 
 ### Rate Caching
 
@@ -286,9 +286,9 @@ return view('checkout.shipping', [
 
 The Store API turns failed carriers into warnings, and answers `503` when the customer picks an option of a carrier that is failing, as described in [From a Storefront](#from-a-storefront).
 
-<Warning>
-The isolation covers the API call only. A carrier whose `driver` names a code that no driver is registered under, for example after its package was removed, throws an `InvalidArgumentException` that stops the quote of the whole zone. Switch those carriers to the `manual` driver before you remove a driver package.
-</Warning>
+<Note>
+A carrier whose `driver` names a code that no driver is registered under, for example after its package was removed, is quoted from its shipping options in the zone, like a manual carrier. The admin lists it with that code in an orange driver badge and the manual logo. Switch those carriers to the `manual` driver so the admin shows them as manual. The admin locks the driver of a carrier that has shipments, so switch those in your own code with `$carrier->update(['driver' => 'manual'])`.
+</Note>
 
 ## Custom Shipping Drivers
 
@@ -365,9 +365,7 @@ class DhlDriver extends Driver
             return new ShippingRate(
                 serviceCode: $product['productCode'],
                 serviceName: $product['productName'],
-                amount: is_no_division_currency($currency)
-                    ? (int) round($product['totalPrice'])
-                    : (int) round($product['totalPrice'] * 100),
+                amount: (int) round($product['totalPrice'] * 10 ** currency_decimals($currency)),
                 currency: $currency,
                 carrierCode: 'dhl',
                 estimatedDays: $product['deliveryCapabilities']['estimatedDeliveryDays'] ?? null,
@@ -404,6 +402,8 @@ class DhlDriver extends Driver
     }
 }
 ```
+
+Set `carrierCode` to the driver code. `CarrierRateService` replaces it with the slug of the carrier it quotes for, and cuts `serviceName` to 255 characters, so the rates of `getZoneRates()` and `getRatesForCarrier()` carry the carrier slug.
 
 Throw an exception when the carrier cannot quote: the zone methods catch it and report the carrier as failing. `Shopper\Shipping\Exceptions\ShippingException` has four named constructors:
 
@@ -587,7 +587,7 @@ $option = CarrierOption::query()->create([
 shopper_money_format($option->price, $option->zone->currency_code);
 ```
 
-A zone has one currency, so a store that sells in euros and in dollars enters its prices in each zone. The [Money](/3.x/money) page covers cents and zero-decimal currencies.
+A zone has one currency, so a store that sells in euros and in dollars enters its prices in each zone. The [Money](/3.x/money) page covers cents, zero-decimal currencies and three-decimal currencies.
 
 ## Creating Carriers
 
@@ -628,7 +628,7 @@ $carrier->options()->createMany([
 
 ### API-Connected Carrier
 
-A carrier with a live driver needs no shipping option: its rates come from the carrier's API once the driver is configured. Give it the driver code as its slug, because the Store API finds the carrier of a live rate by the driver code the rate carries. In the admin panel the slug follows the name, so name the carrier after the code, such as `UPS` for `ups`:
+A carrier with a live driver needs no shipping option: its rates come from the carrier's API once the driver is configured. Each live rate carries the slug of its carrier, or its name when it has no slug, so the slug starts the IDs of its shipping options, such as `ups:03`, and two carriers on the same driver get distinct IDs. Any slug works. In the admin panel the name sets the slug when the carrier is created, and renaming the carrier keeps it, so the IDs a storefront holds stay valid:
 
 ```php
 use Shopper\Core\Models\Carrier;
@@ -706,19 +706,22 @@ These queries read the shipping options only. To get the price a customer pays, 
 
 ## Working with Orders
 
-When a cart becomes an order, the order keeps the shipping price in `shipping_amount`, in cents, and links the shipping option in `shipping_option_id`, as described in [Order Conversion](/3.x/cart#order-conversion). Only a manual rate links an option: an order placed with a live rate has a `null` `shipping_option_id` and keeps its price only.
+When a cart becomes an order, the order keeps the shipping price in `shipping_amount`, in cents, and the shipping choice, as described in [Order Conversion](/3.x/cart#order-conversion): the carrier in `shipping_carrier_id`, the service code in `shipping_service_code`, the service name in `shipping_service_name` and, for a manual rate only, the shipping option in `shipping_option_id`. An order placed with a live rate has a `null` `shipping_option_id`. This query reads the carrier, the service and the price of an order:
 
 ```php
 use Shopper\Core\Models\Contracts\Order;
 
 $order = resolve(Order::class)::query()
-    ->with('shippingOption.carrier')
+    ->with('shippingCarrier')
     ->findOrFail($orderId);
 
-$order->shippingOption?->carrier->name;
+$order->shippingCarrier?->name;
+$order->shipping_service_name;
 
 shopper_money_format($order->shipping_amount ?? 0, $order->currency_code);
 ```
+
+The Store API [order resource](/3.x/store-api/orders#the-order-resource) and the [order data](/3.x/webhooks#order-data) of webhooks send the same carrier and service as `shipping_carrier_name` and `shipping_service_name`.
 
 The packages sent for an order, their carrier and their tracking are shipments, described on the [Fulfillment](/3.x/fulfillment) page. The [Orders](/3.x/orders) page describes the order itself.
 
@@ -777,7 +780,7 @@ class CheckoutShippingController extends Controller
             return back()->withErrors(['option_id' => __('This shipping option is no longer available.')]);
         }
 
-        $manager->setShippingMethod($cart, $this->optionId($rate), $rate->amount);
+        $manager->setShippingMethod($cart, $this->optionId($rate), $rate->amount, $rate->serviceName);
 
         return redirect()->route('checkout.payment');
     }
@@ -801,12 +804,16 @@ class CheckoutShippingController extends Controller
         return "{$rate->carrierCode}:{$rate->serviceCode}";
     }
 
-    private function origin(): Address
+    private function origin(): ?Address
     {
         $inventory = resolve(Inventory::class)::query()
             ->with('country')
             ->default()
-            ->firstOrFail();
+            ->first();
+
+        if ($inventory?->country === null || ! $inventory->street_address) {
+            return null;
+        }
 
         return new Address(
             firstName: '',
@@ -855,7 +862,7 @@ class CheckoutShippingController extends Controller
 }
 ```
 
-The cart needs a zone before it can be quoted. Until the customer enters a shipping address, `destination()` returns `null` and the page offers the manual rates only. The example ships every order in one 40 by 30 by 20 cm box and assumes product weights are entered in kilograms; describe the boxes you really ship. `setShippingMethod()` is described in [Shipping and Payment](/3.x/cart).
+The cart needs a zone before it can be quoted. Until the customer enters a shipping address, `destination()` returns `null` and the page offers the manual rates only. `origin()` returns `null` as well when the store has no default location, or when that location has no country or street address, so the page keeps its manual rates instead of failing. The example ships every order in one 40 by 30 by 20 cm box and assumes product weights are entered in kilograms; describe the boxes you really ship. `setShippingMethod()` is described in [Shipping and Payment](/3.x/cart).
 
 <Note>
 A store with several warehouses can ship from another location: pass the inventory you pick, such as the one nearest to the customer or the one that holds the stock, to `origin()`. A live quote depends on its origin, so quote again with the same origin when the customer confirms.
@@ -907,7 +914,7 @@ The admin panel checks one permission for shipping, `system.settings`. It opens 
 
 ## In the Admin
 
-Merchants manage carriers under Settings, Carriers, in the Shipping group. The list shows each carrier with its logo, name, driver, status toggle and last update. The driver badge is gray for the manual driver, green for a configured live driver and amber for a live driver missing its credentials. The carrier form holds the name, which also sets the slug, the driver (`Manual` by default, the others listed with a "Not configured" badge until their credentials are set), the website and the description. Shipping options are managed on each zone, in its Shipping Options section: the Add Option slide-over takes a name, a price in the zone currency, a carrier among those of the zone, a description, the visibility and metadata. The [User Guide](/3.x/user-guide) walks through these screens.
+Merchants manage carriers under Settings, Carriers, in the Shipping group. The list shows each carrier with its logo, name, driver, status toggle and last update. The driver badge is gray for the manual driver, green for a configured live driver and amber for a live driver missing its credentials. The carrier form holds the name, which also sets the slug of a new carrier (renaming a carrier keeps its slug), the driver (`Manual` by default, the others listed with a "Not configured" badge until their credentials are set), the website and the description. Once a carrier has shipments, its driver field is locked and shows "Shipments are tracked through this provider, so it can no longer change." Saving the form keeps the stored driver. The delete action of a carrier is disabled while it has shipping options, shipments or orders. Shipping options are managed on each zone, in its Shipping Options section: the Add Option slide-over takes a name, a price in the zone currency, a carrier among those of the zone, a description, the visibility and metadata. The [User Guide](/3.x/user-guide) walks through these screens.
 
 ## From a Storefront
 
@@ -919,15 +926,16 @@ The Store API quotes and stores the shipping choice of a cart under the `store` 
 | `POST /store/carts/{cartId}/shipping-method` | Chooses an option by `option_id` |
 | `POST /store/webhooks/shipping/{driver}` | Receives the tracking updates a carrier pushes, as described in [Driver Capabilities](#driver-capabilities) |
 
-The shipping options endpoint quotes the zone of the cart with `getZoneRates()`, and answers `422` when the cart has no zone. A cart that holds only virtual or external products gets no options. Manual rates are quoted at once; live rates need a shipping address on the cart and an origin, which is the default inventory location, or the location with the lowest `priority` when none is the default. A shipping address outside the zone returns no options. Options priced in another currency than the cart are left out.
+The shipping options endpoint quotes the zone of the cart with `getZoneRates()`, and answers `422` when the cart has no zone. A cart that holds only virtual or external products gets no options. Manual rates are quoted at once; live rates need a shipping address on the cart and an origin, which is the default inventory location, or the location with the lowest `priority` when none is the default, the first one created on a tie. When that location has no country or street address, the live carriers are skipped, the manual rates stay and `meta.warnings` says so. A shipping address outside the zone returns no options. Options priced in another currency than the cart are left out.
 
-A shipping option resource has the type `shipping-options` and the ID `{carrier_code}:{service_code}`. It carries `name`, `carrier_name`, `carrier_code`, `service_code`, `amount` (in cents), `currency`, `price_type`, `estimated_days` and `estimated_delivery`. The response lists in `meta.warnings` what kept options out: a failing carrier, a missing origin, a currency mismatch or an address outside the zone.
+A shipping option resource has the type `shipping-options` and the ID `{carrier_code}:{service_code}`, where `carrier_code` is the slug of the carrier, or its name when it has no slug, for manual and live rates alike. It carries `name`, `carrier_name`, `carrier_code`, `service_code`, `amount` (in cents), `currency`, `price_type`, `estimated_days` and `estimated_delivery`. The response lists in `meta.warnings` what kept options out: a failing carrier, a missing origin, a currency mismatch or an address outside the zone.
 
 The amounts of the list are for display. Choosing an option quotes the cart again and stores the price of that quote, and the payment session and the cart completion quote it once more. These requests answer with an error code when the shipping choice no longer holds:
 
 | Code | Status | When |
 |------|--------|------|
 | `shipping_method_required` | 422 | The cart needs shipping and has no shipping option |
+| `shipping_address_required` | 422 | The cart needs shipping and has no shipping address |
 | `shipping_option_unavailable` | 422 | The option is not, or no longer, among the quotes of the cart |
 | `shipping_price_changed` | 422 | The quote rose since the option was chosen. Choose the option again to accept the new price |
 | `shipping_provider_unavailable` | 503 | The carrier of the option is failing. The response carries `Retry-After: 5` |

@@ -192,7 +192,7 @@ The driver maps the status of the PaymentIntent to these values:
 
 ### 4. Capture from the Admin Panel
 
-When the order is ready to ship, the merchant clicks Capture payment on the order page. The action shows on an authorized order that is neither cancelled nor archived, needs the `orders.edit` permission, and captures the full amount with the order's latest successful reference. The payment status moves from Authorized to Paid, which dispatches `OrderPaid`.
+When the order is ready to ship, the merchant clicks Capture payment on the order page. The action shows on an authorized order that is neither cancelled nor archived and still has its payment method, needs the `orders.edit` permission, and captures the full amount with the order's latest successful reference. The payment status moves from Authorized to Paid, which dispatches `OrderPaid`.
 
 Code captures the same way, in full or in part, with [`capture()`](/3.x/payments#capturing-a-payment).
 
@@ -269,7 +269,7 @@ Shopper reads the status of the Stripe refund from its answer:
 
 A pending refund settles when the `refund.updated` event confirms it, and `refund.failed` marks it failed and gives its amount back to the refundable balance. Without the refund events, it settles only when `php artisan shopper:payments:reconcile --pull` asks Stripe for its state with the driver's `retrieveRefund()`, once it has been pending for the `--minutes` delay (15 by default), as described in [Reconciling Payments](/3.x/payments#reconciling-payments). A refund that fails after Stripe confirmed it steps the payment status back, as described in [Status Transitions](/3.x/payments#status-transitions).
 
-The service creates no `OrderRefund` record: [Order Refunds](/3.x/payments#order-refunds) shows how to keep one.
+Each Stripe refund gets its `OrderRefund` record, whose status follows the refund, as described in [Order Refunds](/3.x/payments#order-refunds).
 
 <Note>
 When `reconciliation.orphans` is `refund`, Shopper refunds an [orphaned payment](/3.x/payments#orphaned-payments) whose cart it could not complete. That refund has no transaction for the reconcile command to check, so its failure is only known from the `refund.failed` event, which Shopper reports to your exception handler.
@@ -283,7 +283,7 @@ Cancel an authorized payment before capture to release the hold on the customer'
 $result = $payments->cancel($order, $reference);
 ```
 
-A successful cancellation moves the payment status to Voided. Cancel Order in the admin panel changes the order status only and leaves the authorization in place: cancel the payment in code, or from the Stripe Dashboard, whose `payment_intent.canceled` webhook voids it. An order whose payment never lands is cancelled by `shopper:orders:reclaim`, which releases the payment at Stripe first, as described in [Reclaiming Pending Orders](/3.x/orders#reclaiming-pending-orders).
+A successful cancellation moves the payment status to Voided. Cancel Order and Archive in the admin panel cancel the PaymentIntent at Stripe before they change the order, and the `payment_intent.canceled` webhook then moves the payment status to Voided. An order whose payment never lands is cancelled by `shopper:orders:reclaim`, which releases the payment at Stripe first, as described in [Reclaiming Pending Orders](/3.x/orders#reclaiming-pending-orders).
 
 ## Testing
 
@@ -316,4 +316,4 @@ The driver reads its mode from the prefix of the secret key: `sk_test_` is test 
 
 ## Events
 
-The driver dispatches no event of its own. As Shopper applies Stripe's results, it dispatches the payment events: `OrderPaid` when a capture succeeds, `PaymentFailed` when a payment or a refund fails, with Stripe's error message or failure reason as its reason, `OrderCancelled` when Stripe cancels the payment of an unpaid order, `PaymentOrphaned` for a collected payment that still has no order, and `OrphanedPaymentRefunded` when Stripe reports a refund of a payment that has no order. [Payment Events](/3.x/events#payment-events) lists their arguments and how to listen to them.
+The driver dispatches no event of its own. As Shopper applies Stripe's results, it dispatches the payment events: `OrderPaid` when a capture succeeds, `OrderRefunded` when a refund succeeds, `OrderRefundFailed` when a refund Stripe had confirmed fails, `PaymentFailed` when a payment or a refund fails, with Stripe's error message or failure reason as its reason, `OrderCancelled` when Stripe cancels the payment of an unpaid order, `PaymentOrphaned` for a collected payment that still has no order, and `OrphanedPaymentRefunded` when Stripe reports a refund of a payment that has no order. [Payment Events](/3.x/events#payment-events) lists their arguments and how to listen to them.

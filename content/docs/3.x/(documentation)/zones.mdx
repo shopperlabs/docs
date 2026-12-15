@@ -366,6 +366,8 @@ Saving the zone clears the resolver cache for its code, and for its previous cod
 
 Deleting a zone sets `zone_id` to `null` on its carts, orders and discounts. A discount limited to the zone then applies in every zone, so disable a zone that customers have used instead of deleting it. The database refuses to delete a zone that still has shipping options: delete them first.
 
+The admin goes further: it refuses to delete a zone that has shipping options, orders or discounts, and a shipping option that an order used. Soft-deleted orders count in both checks. They live in the admin only: `$zone->delete()` in your own code is not checked.
+
 ## Events
 
 Shopper dispatches no zone event of its own and registers no observer on zones or countries. `shopper/http` listens to the Eloquent `saved` and `deleted` events of zones to clear the resolver cache. Listen to the same Eloquent events for your own code:

@@ -53,7 +53,7 @@ Then point the configuration to your class:
 'order' => App\Models\Order::class,
 ```
 
-Shopper binds the contract to the configured class, so `resolve(Shopper\Core\Models\Contracts\Order::class)`, `$item->order`, `$customer->orders` and the checkout all return your model. Keep the class name `Order`: the `items`, `shippings` and `refund` relations derive their `order_id` foreign key from it. If your class overrides `booted()`, call `parent::booted()`, which sets the [order number](#order-number-generation). The [Models](/3.x/models#swapping-a-model) page explains how swapping works.
+Shopper binds the contract to the configured class, so `resolve(Shopper\Core\Models\Contracts\Order::class)`, `$item->order`, `$customer->orders` and the checkout all return your model. Keep the class name `Order`: the `items`, `shippings` and `refunds` relations derive their `order_id` foreign key from it. If your class overrides `booted()`, call `parent::booted()`, which sets the [order number](#order-number-generation). The [Models](/3.x/models#swapping-a-model) page explains how swapping works.
 
 `OrderItem`, `OrderAddress`, `OrderPromotion` and `OrderTaxLine` have no configuration key: `$order->items` always returns `Shopper\Core\Models\OrderItem` instances. [Models You Cannot Swap](/3.x/models#models-you-cannot-swap) shows how to add a relation to them.
 
@@ -72,11 +72,13 @@ The `sh_orders` table has soft deletes:
 | `number` | string(32) | yes | generated | Order number such as `ORD-20261117-000124`, unique |
 | `price_amount` | integer | yes | null | Amount charged to the customer, taxes and shipping included |
 | `tax_amount` | unsigned integer | yes | null | Total tax of the order, the tax on shipping included |
+| `tax_inclusive` | boolean | yes | null | Whether the prices of the order include tax, set at checkout. Null on orders placed before the column existed |
 | `shipping_amount` | integer | yes | null | Shipping cost |
 | `status` | string(32) | no | `new` | A `Shopper\Core\Enum\OrderStatus` value, set by the model |
 | `payment_status` | string(32) | no | `pending` | A `Shopper\Core\Enum\PaymentStatus` value |
 | `shipping_status` | string(32) | no | `unfulfilled` | A `Shopper\Core\Enum\ShippingStatus` value |
 | `currency_code` | string | no | - | Currency of every amount of the order |
+| `locale` | string | yes | null | Language of the customer at checkout, see [Order Language](#order-language) |
 | `email` | string | yes | null | Email the customer gave at checkout, the only contact of a guest order |
 | `notes` | text | yes | null | Private note written in the admin panel |
 | `metadata` | jsonb | yes | null | Your own data |
@@ -87,7 +89,10 @@ The `sh_orders` table has soft deletes:
 | `zone_id` | bigint | yes | null | Zone of the customer |
 | `billing_address_id` | bigint | yes | null | Billing `OrderAddress` |
 | `shipping_address_id` | bigint | yes | null | Shipping `OrderAddress` |
-| `shipping_option_id` | bigint | yes | null | Carrier option chosen at checkout |
+| `shipping_option_id` | bigint | yes | null | Carrier option chosen at checkout, `null` for a live rate |
+| `shipping_carrier_id` | bigint | yes | null | Carrier chosen at checkout, for an option or a live rate, indexed |
+| `shipping_service_code` | string | yes | null | Service of the chosen rate: the option's public ID, or the carrier's service code |
+| `shipping_service_name` | string | yes | null | Service name shown to the customer at checkout |
 | `discount_id` | bigint | yes | null | Discount with the largest amount, see [Discount](#discount) |
 | `discount_code` | string | yes | null | Code of that discount |
 | `discount_type` | string(32) | yes | null | Type of that discount when it was applied |
@@ -138,7 +143,7 @@ An `OrderAddress` is a copy of the address used at checkout, so editing an addre
 | `id` | bigint | no | auto | Primary key |
 | `public_id` | ulid | yes | generated | Public identifier, unique |
 | `customer_id` | bigint | yes | null | Customer, null for a guest order |
-| `first_name` | string | no | - | First name |
+| `first_name` | string | yes | null | First name, null when the checkout address had none |
 | `last_name` | string | no | - | Last name |
 | `company` | string | yes | null | Company name |
 | `street_address` | string | no | - | Street and number |
@@ -151,7 +156,7 @@ An `OrderAddress` is a copy of the address used at checkout, so editing an addre
 | `created_at` | timestamp | yes | null | Creation date |
 | `updated_at` | timestamp | yes | null | Last update |
 
-The `full_name` attribute joins the first and last names.
+The `full_name` attribute joins the first and last names, or returns the last name alone when `first_name` is null.
 
 ### OrderPromotion Table
 
@@ -167,6 +172,7 @@ The `sh_order_promotions` table keeps one row per discount applied at checkout, 
 | `value_at_apply` | unsigned integer | no | - | Value of the discount when it was applied |
 | `amount` | unsigned integer | no | - | Amount the discount took off the order |
 | `currency_code` | char(3) | no | - | Currency of the amount |
+| `released_at` | timestamp | yes | null | When the order gave its use of the discount back, cast to a date; null while the order holds it |
 | `created_at` | timestamp | yes | null | Creation date |
 | `updated_at` | timestamp | yes | null | Last update |
 
@@ -208,11 +214,11 @@ $order->billingAddress?->city;
 
 ### Shipping
 
-`shippings` returns the packages of the order, `shippingOption` the carrier option the customer chose at checkout, and `$item->shipment` the package that carries an item. An order can ship in several packages, as shown in [Partial Shipment (Split Across Packages)](/3.x/fulfillment#partial-shipment-split-across-packages). The [Fulfillment](/3.x/fulfillment) page covers shipments.
+`shippings` returns the packages of the order, `shippingOption` the carrier option the customer chose at checkout, `shippingCarrier` its carrier, set for live rates too, and `$item->shipment` the package that carries an item. An order can ship in several packages, as shown in [Partial Shipment (Split Across Packages)](/3.x/fulfillment#partial-shipment-split-across-packages). The [Fulfillment](/3.x/fulfillment) page covers shipments.
 
 ### Refund
 
-`refund` returns the `OrderRefund` of the order, or null. Refunds are described in [Refunding a Payment](/3.x/payments#refunding-a-payment).
+`refunds` returns the `OrderRefund` records of the order, one per refund. The payment service writes them when it refunds the payment, as described in [Order Refunds](/3.x/payments#order-refunds).
 
 ### Channel and Zone
 
@@ -238,7 +244,16 @@ $order->promotions->sum('amount');
 OrderPromotion::query()->where('discount_id', $summerSale->id)->count();
 ```
 
-The checkout records each use against the discount's limits and charges the budget of its [campaign](/3.x/campaigns), as described in [Usage Limit Enforcement](/3.x/discounts#usage-limit-enforcement).
+That count includes the orders that gave their use back. To count only the orders that still hold a use, skip the rows with a `released_at` date:
+
+```php
+OrderPromotion::query()
+    ->where('discount_id', $summerSale->id)
+    ->whereNull('released_at')
+    ->count();
+```
+
+The checkout records each use against the discount's limits and charges the budget of its [campaign](/3.x/campaigns), as described in [Usage Limit Enforcement](/3.x/discounts#usage-limit-enforcement). Cancelling, archiving or fully refunding the order gives both back, as described in [Released Uses](/3.x/discounts#released-uses).
 
 ### Tax Lines
 
@@ -291,6 +306,23 @@ $order->shipping_amount;
 
 Format these amounts with the [Money](/3.x/money) helpers and the order's `currency_code`.
 
+`tax_inclusive` records whether the prices of the order include tax, the mode the checkout applied, so a receipt can show the subtotal with or without tax even after the tax settings change. The admin panel reads it to label the subtotal of the order page. It is `null` on orders placed before the column existed.
+
+## Order Language
+
+`locale` holds the language of the customer at checkout, so your code can write to them in that language. The Store API stores the locale it negotiated from `Accept-Language`, as described in [Language](/3.x/store-api#language), when it opens the payment session of the cart, and the checkout copies it to the order. A cart completed without a payment session, such as one paid with a manual method or one whose total is zero, takes the locale of the request that completes it, and so does a cart your own code turns into an order. Shopper does not read it itself: it sends it in the order data of the [webhooks](/3.x/webhooks#order-data). Orders placed before the column existed have `null`.
+
+This call sends a confirmation email in the language of the order, and in the application locale for an older order:
+
+```php
+use App\Mail\OrderConfirmation;
+use Illuminate\Support\Facades\Mail;
+
+Mail::to($order->email)
+    ->locale($order->locale ?? config('app.locale'))
+    ->send(new OrderConfirmation($order));
+```
+
 ## Order Status
 
 A new order starts as New, with a Pending payment and an Unfulfilled shipping status. The model sets these three values when you create an order without a `status`. Each status is a backed enum of the `Shopper\Core\Enum` namespace, and the order and payment statuses refuse a move their enum does not allow.
@@ -307,34 +339,28 @@ The `OrderStatus` enum follows the order from checkout to the end of its life:
 | `Cancelled` | `cancelled` | Cancelled | Archived |
 | `Archived` | `archived` | Archived | None |
 
-`$order->transitionTo()` moves the order and throws `Shopper\Core\Exceptions\InvalidOrderStatusTransitionException` for a move the table does not allow. Moving to Cancelled sets `cancelled_at`, moving to Archived sets `archived_at`. `transitionTo()` dispatches no event: the code that moves the order dispatches the matching one, so your listeners and the webhooks see the change.
+`$order->transitionTo()` moves the order and throws `Shopper\Core\Exceptions\InvalidOrderStatusTransitionException` for a move the table does not allow. Moving to Cancelled sets `cancelled_at`, moving to Archived sets `archived_at`. `transitionTo()` dispatches `OrderCompleted`, `OrderCancelled` or `OrderArchived` for a move to Completed, Cancelled or Archived, once the database transaction commits, so your listeners and the webhooks see the change wherever the order moves. Do not dispatch these events yourself after `transitionTo()`, or they fire twice.
 
-A customer can cancel an order from their account while it is still waiting for its payment. Release the payment at the provider first, so it can no longer be collected:
+A customer can cancel an order from their account while it is still waiting for its payment. `Shopper\Core\Actions\CancelOrderAction` cancels it the way Cancel Order does in the admin panel. This controller lets the signed-in customer cancel their order:
 
 ```php title="app/Http/Controllers/CancelOrderController.php"
 use Illuminate\Http\RedirectResponse;
-use Shopper\Core\Contracts\PaymentSessionGateway;
-use Shopper\Core\Enum\OrderStatus;
-use Shopper\Core\Events\Orders\OrderCancelled;
+use Shopper\Core\Actions\CancelOrderAction;
 use Shopper\Core\Models\Order;
 
-public function __invoke(Order $order, PaymentSessionGateway $payments): RedirectResponse
+public function __invoke(Order $order, CancelOrderAction $cancelOrder): RedirectResponse
 {
     abort_unless($order->customer_id === auth()->id(), 404);
 
-    if (! $order->isAwaitingPayment() || ! $order->canBeCancelled() || ! $payments->releaseOrder($order)) {
+    if (! $order->isAwaitingPayment() || ! $cancelOrder->execute($order)) {
         return back()->with('error', __('This order can no longer be cancelled.'));
     }
-
-    $order->transitionTo(OrderStatus::Cancelled);
-
-    OrderCancelled::dispatch($order);
 
     return back();
 }
 ```
 
-`releaseOrder()` returns false when the payment was, or may have been, collected. Writing `status` with `update()` skips the transition check, the timestamps and the events: use `transitionTo()`.
+`execute()` releases the payment at the provider first, so it can no longer be collected, then moves the order to Cancelled under a row lock and dispatches `OrderCancelled`. It returns false when the order cannot be cancelled or its payment was, or may have been, collected. It throws `Shopper\Core\Exceptions\PaymentProviderUnavailableException` when the provider cannot be reached: catch it to ask the customer to try again. When your code moves an order itself, writing `status` with `update()` skips the transition check, the timestamps and the events: use `transitionTo()`.
 
 ### Payment Status
 
@@ -344,14 +370,14 @@ The `PaymentStatus` enum follows the money of the order:
 |------|-------|-------------|-------------|--------|
 | `Pending` | `pending` | Payment pending | Authorized, Paid, Voided | Every new order |
 | `Authorized` | `authorized` | Authorized | Paid, Voided | An authorization at the provider |
-| `Paid` | `paid` | Paid | Partially refunded, Refunded | A capture, a payment webhook, or Mark as paid in the admin panel |
+| `Paid` | `paid` | Paid | Partially refunded, Refunded | A capture, a payment webhook, Mark as paid in the admin panel, or the Store API checkout of an order whose total is zero |
 | `PartiallyRefunded` | `partially_refunded` | Partially refunded | Partially refunded, Refunded | A refund smaller than the captured amount |
 | `Refunded` | `refunded` | Refunded | None | Refunds that reach the captured amount |
 | `Voided` | `voided` | Voided | None | A payment cancelled at the provider |
 
-`$order->transitionPaymentTo()` throws `Shopper\Core\Exceptions\InvalidPaymentStatusTransitionException` for a move the table does not allow, and dispatches `OrderPaid` when the new status is Paid. The payment package checks `canTransitionPaymentTo()` first and skips a move it does not allow, because provider webhooks can arrive out of order: a late "captured" never pulls a refunded order back to Paid. `PaymentStatus::revenueBearing()` returns Paid, Partially refunded and Refunded, the statuses that count as revenue.
+`$order->transitionPaymentTo()` throws `Shopper\Core\Exceptions\InvalidPaymentStatusTransitionException` for a move the table does not allow, and dispatches `OrderPaid` when the new status is Paid, and `OrderRefunded` when it is Partially refunded or Refunded, once the database transaction commits. The payment package checks `canTransitionPaymentTo()` first and skips a move it does not allow, because provider webhooks can arrive out of order: a late "captured" never pulls a refunded order back to Paid. `PaymentStatus::revenueBearing()` returns Paid, Partially refunded and Refunded, the statuses that count as revenue.
 
-A refund the provider reports as failed is the one move outside the table: Shopper steps a Refunded or Partially refunded payment back to what the remaining refunds give, Paid when none is left, and dispatches `PaymentFailed` but not `OrderPaid`. [Pending Refunds](/3.x/payments#pending-refunds) describes when a provider reports it.
+A refund the provider takes back after confirming it is the one move outside the table: Shopper sets a Refunded or Partially refunded payment to what the remaining refunds give, Paid when none is left, and dispatches `PaymentFailed` and `OrderRefundFailed` but not `OrderPaid`. `OrderRefundFailed` fires even when the status stays Partially refunded. [Pending Refunds](/3.x/payments#pending-refunds) describes when a provider reports it.
 
 Whether a payment is authorized first or captured at once depends on the payment method, as described in [Capture Methods](/3.x/payments#capture-methods). The [Webhooks](/3.x/payments#webhooks) section of the Payments page covers how the provider reports each change.
 
@@ -391,16 +417,17 @@ The model has a method for each check the admin panel and the storefront need:
 | `isArchived()` | The status is Archived |
 | `isNotCancelled()` | The status is anything but Cancelled |
 | `canBeCancelled()` | The status is neither Cancelled nor Archived, and no item was delivered or returned |
-| `isPaid()` | The payment is Paid |
+| `isPaid()` | The payment is Paid or Partially refunded |
 | `allowsDownloads()` | The payment is Paid or Partially refunded |
 | `isPaymentPending()` | The payment is Pending |
 | `isPaymentAuthorized()` | The payment is Authorized |
 | `isAwaitingPayment()` | The status is New and the payment is Pending |
 | `isRefunded()` | The payment is Refunded |
+| `releasesPromotions()` | The status is Cancelled or Archived, or the payment is Refunded |
 | `isShipped()` | The shipping status is Shipped |
 | `isShippingPending()` | The shipping status is Unfulfilled |
 
-`isPaid()` turns false once a refund is made, since the payment moves to Partially refunded or Refunded. `allowsDownloads()` stays true after a partial refund: the Store API checks it before it lists the files of an order or gives a [download link](/3.x/products#downloadable-files). `canBeCancelled()` does not look at the payment: check `isPaid()` or `isPaymentAuthorized()` as well before you let a customer cancel.
+`isPaid()` stays true after a partial refund and turns false once the payment is Refunded. `allowsDownloads()` gives the same answer: the Store API checks it before it lists the files of an order or gives a [download link](/3.x/products#downloadable-files). `canBeCancelled()` does not look at the payment: check `isPaid()` or `isPaymentAuthorized()` as well before you let a customer cancel. `releasesPromotions()` tells whether the order gives its discount uses and campaign budget back, as described in [Released Uses](/3.x/discounts#released-uses). It is on the `Shopper\Core\Models\Contracts\Order` contract, and a model that extends `Shopper\Core\Models\Order` inherits it.
 
 ## Order Status Flow
 
@@ -410,26 +437,26 @@ Shopper moves the order status in these places. Every other move is up to your c
 |------|--------------|-------|
 | Created as New | The checkout, or your code | `OrderCreated` |
 | New to Processing | Start processing or Mark as paid in the admin panel, or the carrier picking up a package | None |
-| Processing to Completed | Mark complete in the admin panel, or automatically once the order is paid and every item is delivered | `OrderCompleted` |
-| New or Processing to Cancelled | Cancel Order in the admin panel, or [Reclaiming Pending Orders](#reclaiming-pending-orders) for a New order | `OrderCancelled` |
+| Processing to Completed | Mark complete in the admin panel, or automatically once every item is delivered, both while the payment is Paid or Partially refunded | `OrderCompleted` |
+| New, Processing or Completed to Cancelled | Cancel Order in the admin panel for a New or Processing order, `CancelOrderAction` for any order where `canBeCancelled()` is true, Completed included, Archive for a New or Processing order that can still be cancelled, or [Reclaiming Pending Orders](#reclaiming-pending-orders) for a New order | `OrderCancelled` |
 | Any status that allows it to Cancelled | A payment cancellation reported by the payment provider, unless the payment is Paid or `canBeCancelled()` is false | `OrderCancelled` |
-| New, Processing or Cancelled to Archived | Archive in the admin panel, unless the payment is Paid | `OrderArchived` |
+| New, Processing or Cancelled to Archived | Archive in the admin panel or `ArchiveOrderAction`, unless the payment is Paid or Partially refunded. An order that can still be cancelled is cancelled first | `OrderCancelled` for that order, then `OrderArchived` |
 
-The automatic completion runs when the last package of a paid order is delivered, and when an order whose items are all delivered gets paid, through the `OrderPaid` listener Shopper registers. A payment captured through the provider leaves a New order as New until its first package is picked up or someone starts processing it.
+The automatic completion runs when the last package of an order whose payment is Paid or Partially refunded is delivered, and when an order whose items are all delivered gets paid, through the `OrderPaid` listener Shopper registers. A payment captured through the provider leaves a New order as New until its first package is picked up or someone starts processing it.
 
 The admin panel shows each action of the order page only when it applies:
 
 | Action | Shown when | Does |
 |--------|------------|------|
 | Start processing | The order is New | Moves it to Processing |
-| Mark as paid | The payment is Pending | Sets the payment to Paid, and moves a New order to Processing |
-| Capture payment | The payment is Authorized and the order is neither Cancelled nor Archived | Captures the authorization through the payment provider |
+| Mark as paid | The payment is Pending or Voided, and the order is neither Cancelled nor Archived | Sets the payment to Paid, and moves a New order to Processing |
+| Capture payment | The payment is Authorized, the order is neither Cancelled nor Archived, and it still has its payment method | Captures the authorization through the payment provider |
 | Refund | The payment is Paid or Partially refunded, the driver of the order's payment method supports refunds and part of the collected amount is refundable, whatever the order status | Refunds the amount and reason entered in its form through the driver of the payment method, as described in [Refunding a Payment](/3.x/payments#refunding-a-payment) |
-| Mark complete | The order is Processing and Paid | Moves it to Completed |
-| Cancel Order | The order can be cancelled (see [Status Check Methods](#status-check-methods)) and is not Completed | Moves it to Cancelled |
-| Archive | The order is neither Completed, Paid nor Archived | Moves it to Archived and returns to the order list |
+| Mark complete | The order is Processing and its payment is Paid or Partially refunded | Moves it to Completed |
+| Cancel Order | The order can be cancelled (see [Status Check Methods](#status-check-methods)) and is not Completed | Releases a payment not collected yet at the provider, then moves the order to Cancelled. Refused with a message when the payment was collected meanwhile or the provider cannot be reached |
+| Archive | The order is neither Completed nor Archived, and its payment is neither Paid nor Partially refunded | Cancels the order first when Cancel Order could, otherwise releases a payment not collected yet, then moves it to Archived and returns to the order list. Refused with a message when the payment was collected meanwhile or the provider cannot be reached |
 
-Cancelling an order changes its status only. The listeners of `OrderCancelled` put the reserved stock back on sale and give the discount amount back to the campaign budget, but a payment that was authorized or collected stays as it is: release an authorization with `cancel()`, as described in [Cancelling a Payment](/3.x/payments#cancelling-a-payment), and refund a collected payment with the Refund action or `refund()`, as described in [Refunding a Payment](/3.x/payments#refunding-a-payment). A refund changes the payment status only: the order status and the shipping status stay as they are, no stock returns to sale and no order event is dispatched. Archiving an order runs no listener, so cancel an order before you archive it when its stock must return to sale.
+Cancel Order and `Shopper\Core\Actions\CancelOrderAction` release a Pending or Authorized payment at the provider before they cancel the order: an authorization is voided, and the payment status becomes Voided once the provider's cancellation webhook arrives. A manual payment, or a payment session that never got a reference from the provider, has nothing to release: no call reaches a provider and the payment status stays as it was. When the payment was, or may have been, collected meanwhile, the order stays open. The listeners of `OrderCancelled` put the stock of the items not shipped yet back on sale, give the discount amount back to the campaign budget and give the discount uses back. A shipped or delivered item keeps its stock out of sale: when a package of the cancelled order is picked up later, its stock is taken again, and when a package comes back as Returned, its stock goes back on sale. A collected payment stays as it is: refund it with the Refund action or `refund()`, as described in [Refunding a Payment](/3.x/payments#refunding-a-payment). A refund leaves the order status and the shipping status as they are, returns no stock to sale and dispatches no order event. A full refund gives the discount uses and the campaign budget of the order back through a queued job; a partial refund keeps them ([Released Uses](/3.x/discounts#released-uses)). Archive and `Shopper\Core\Actions\ArchiveOrderAction` cancel an order that can still be cancelled first, otherwise they release a payment not collected yet. `OrderArchived` then runs the same stock, budget and discount use listeners, which also put the items of a returned package back on sale.
 
 ## Fulfillment Status
 
@@ -471,7 +498,7 @@ The command cancels an order when all of these hold:
 - `canBeCancelled()` is true.
 - The payment provider confirms the payment can no longer be collected. An order whose payment was collected or is still processing is skipped, and so is an order whose provider cannot be reached; the next run tries it again.
 
-Each reclaimed order moves to Cancelled and dispatches `OrderCancelled`. Its listeners are queued: a queue worker puts the reserved stock back on sale and gives the discount amounts back to the campaign budgets.
+Each reclaimed order moves to Cancelled and dispatches `OrderCancelled`. Its listeners are queued: a queue worker puts the reserved stock back on sale, gives the discount amounts back to the campaign budgets and gives the discount uses back.
 
 Run the command by hand with another delay through `--hours`:
 
@@ -642,16 +669,18 @@ Order events live in the `Shopper\Core\Events\Orders` namespace. Each one is dis
 | `OrderCreated` | The model observer, whenever an order row is inserted |
 | `OrderItemCreated` | The model observer, whenever an order item row is inserted |
 | `OrderPaid` | `transitionPaymentTo()` when the payment becomes Paid |
+| `OrderRefunded` | `transitionPaymentTo()` when the payment becomes Partially refunded or Refunded, once for each refund |
+| `OrderRefundFailed` | The payment service, when the provider takes back a refund it had confirmed |
 | `OrderShipped` | `SyncOrderShippingStatusAction` when the shipping status becomes Shipped |
-| `OrderCompleted` | Mark complete in the admin panel, or the automatic completion |
-| `OrderCancelled` | Cancel Order in the admin panel, a payment cancellation reported by the provider, or `shopper:orders:reclaim` |
-| `OrderArchived` | Archive in the admin panel |
+| `OrderCompleted` | `transitionTo()` when the order moves to Completed: Mark complete in the admin panel, or the automatic completion |
+| `OrderCancelled` | `transitionTo()` when the order moves to Cancelled: Cancel Order in the admin panel or `CancelOrderAction`, Archive for an order that can still be cancelled, a payment cancellation reported by the provider, or `shopper:orders:reclaim` |
+| `OrderArchived` | `transitionTo()` when the order moves to Archived: Archive in the admin panel or `ArchiveOrderAction` |
 | `OrderNoteAdded` | Saving the private note of an order in the admin panel |
 | `OrderDeleted` | The model observer, when an order is deleted |
 
-`OrderCreated`, `OrderItemCreated` and `OrderDeleted` come from observers, so your own inserts dispatch them too. The others are dispatched by the code that makes the change: when your code moves an order with `transitionTo()`, dispatch the matching event yourself. Shopper listens to three of them: `OrderCreated` gives the order's customer the customer role, `OrderCancelled` restores the reserved stock and the campaign budget through queued listeners, and `OrderPaid` completes an order whose items are all delivered.
+`OrderCreated`, `OrderItemCreated` and `OrderDeleted` come from observers, so your own inserts dispatch them too. The status events come from `transitionTo()` and `transitionPaymentTo()`, so your own transitions dispatch them as well. Shopper listens to four of them: `OrderCreated` gives the order's customer the customer role, `OrderCancelled` and `OrderArchived` put the stock of the items not shipped yet back on sale, restore the campaign budget and give the discount uses back through queued listeners, and `OrderPaid` completes an order whose items are all delivered.
 
-The [Events](/3.x/events#order-events) page lists the payloads and the [order lifecycle](/3.x/events#order-lifecycle), the [payment events](/3.x/events#payment-events), the [shipment events](/3.x/events#shipment-events) and the [listeners Shopper registers](/3.x/events#listeners-shopper-registers). `OrderCreated`, `OrderPaid`, `OrderCancelled`, `OrderShipped` and `OrderCompleted` are also sent as the `order.created`, `order.paid`, `order.cancelled`, `order.shipped` and `order.completed` [webhooks](/3.x/webhooks).
+The [Events](/3.x/events#order-events) page lists the payloads and the [order lifecycle](/3.x/events#order-lifecycle), the [payment events](/3.x/events#payment-events), the [shipment events](/3.x/events#shipment-events) and the [listeners Shopper registers](/3.x/events#listeners-shopper-registers). `OrderCreated`, `OrderPaid`, `OrderCancelled`, `OrderShipped`, `OrderCompleted`, `OrderRefunded` and `OrderRefundFailed` are also sent as the `order.created`, `order.paid`, `order.cancelled`, `order.shipped`, `order.completed`, `order.refunded` and `order.refund_failed` [webhooks](/3.x/webhooks).
 
 ## Permissions
 
@@ -681,7 +710,7 @@ The Store API places orders and lets customers read them. Orders are returned by
 | `GET /store/customers/me/orders/{orderId}` | One order of the signed-in customer, or a 404 |
 | `GET /store/customers/me/orders/{orderId}/items/{itemId}/files/{fileId}` | A temporary download link for a file of a virtual product in a paid order, described in [Downloadable Files](/3.x/products#downloadable-files) |
 
-An order resource has the `orders` type and its public ID as `id`. Its attributes are `number`, `status`, `payment_status`, `shipping_status`, `total` (the [order total](#order-total) of the items), `tax_amount`, `shipping_amount`, `price_amount`, `currency_code`, `email` (read it from the account endpoints) and `created_at`. When `GET /store/customers/me/orders/{orderId}` includes `items` and the payment status is Paid or Partially refunded, each item of a virtual product also carries `files`: the `id`, `name`, `extension` and `size` of each file, which the download endpoint above takes.
+An order resource has the `orders` type and its public ID as `id`. Its attributes are `number`, `status`, `payment_status`, `shipping_status`, `total` (the [order total](#order-total) of the items), `tax_amount`, `tax_inclusive`, `shipping_amount`, `shipping_tax_total` (the tax on shipping), `shipping_carrier_name`, `shipping_service_name`, `price_amount`, `currency_code`, `email` (read it from the account endpoints) and `created_at`. When `GET /store/customers/me/orders/{orderId}` includes `items` and the payment status is Paid or Partially refunded, each item of a virtual product also carries `files`: the `id`, `name`, `extension` and `size` of each file, which the download endpoint above takes.
 
 The account endpoints accept the parameters that `OrderResource` declares in its `filters()`, `sorts()` and `includes()` methods. The list accepts all three, a single order accepts `include`:
 
@@ -689,7 +718,7 @@ The account endpoints accept the parameters that `OrderResource` declares in its
 |-----------|--------|
 | `filter[status]` | An `OrderStatus` value |
 | `sort` | `created_at` (prefix with `-` for descending) |
-| `include` | `items`, `shippingAddress`, `billingAddress`, `paymentMethod`, `shippings`, `shippings.events`, `refund` |
+| `include` | `items`, `shippingAddress`, `billingAddress`, `paymentMethod`, `shippings`, `shippings.events`, `refunds` |
 
 This request lists the processing orders of the customer, with their items:
 

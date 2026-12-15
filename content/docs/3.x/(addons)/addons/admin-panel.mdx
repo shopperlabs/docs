@@ -54,6 +54,12 @@ Do not add the admin prefix, the `shopper.` name prefix or the admin middleware 
 
 The routes do not check any permission. Each page checks its own, the way the skeleton's `LoyaltyIndex` calls `$this->authorize('loyalty.browse')` in `mount()`: a failed check sends the user to the admin panel's forbidden page. To check a permission on a group of routes instead, add the `can:` middleware, as the product sections below do.
 
+Outside a request of the admin panel, in a mail, a queued listener or a notification, build the URL of an admin route with `shopper()->route()`. It takes the route name and its parameters, like Laravel's `route()`, and returns an absolute URL that starts with `APP_URL`, its host replaced by `SHOPPER_DOMAIN` when that is set. Laravel's `route()` builds the URL from the current request instead, whose `Host` header the client sends. This line gives the link to the loyalty page of the add-on, for the button of a database notification:
+
+```php
+$url = shopper()->route('shopper.loyalty.index');
+```
+
 Keep your URLs and route names under your add-on's ID, so they do not collide with Shopper's or another add-on's. Two kinds of pages follow Shopper's own paths instead, so that its layouts recognize them: [settings pages](#settings-items) under `setting/`, and [product sections](#product-sections) under `products/{product}/edit/`.
 
 Shopper reads the add-on routes when it loads its own routes. With cached routes, the cache keeps the routes that existed when it was built, so run `php artisan optimize` (or `php artisan route:cache`) again after adding, enabling or disabling an add-on.
