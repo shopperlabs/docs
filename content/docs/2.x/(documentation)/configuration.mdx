@@ -42,6 +42,8 @@ To bind the admin panel to a specific domain, set the `SHOPPER_DOMAIN` environme
 'domain' => env('SHOPPER_DOMAIN'),
 ```
 
+Since 2.12.4, the password reset email builds its link from `APP_URL`, never from the request, so a forged `Host` header cannot send a reset token to another site. `SHOPPER_DOMAIN` replaces only the host of `APP_URL`: the scheme and the port stay those of `APP_URL`. With `APP_URL=https://example.com` and `SHOPPER_DOMAIN=admin.example.com`, the link opens `https://admin.example.com/cpanel/password/reset/...`. Set `APP_URL` to the public URL of the application, with the scheme and port the admin panel answers on and the subfolder it runs in, if any, or the link points to a page that does not load.
+
 You can also customize the admin panel branding (logo, favicon, and Filament primary color):
 
 ```php title="config/shopper/admin.php"
@@ -208,8 +210,12 @@ Shopper lets you add extra middleware to the admin routes that require a logged-
 'middleware' => [],
 ```
 
+These middleware also protect the clicks made on a page that is already open. Since 2.12.4, Shopper registers them as Livewire persistent middleware, so they run again on every Livewire update request of the admin pages: opening a slide-over, running an action, polling. The check that the user can access the admin panel and that the store is set up runs again on those requests too. Aliases and middleware groups are resolved to their classes, and a middleware written with parameters is matched on its class name and still receives its parameters. List classes or aliases rather than groups such as `web`, which the admin routes already run.
+
+Livewire keeps one list of persistent middleware for the whole application. A class you add here also runs again on the Livewire update requests of your other routes that use it, such as the account pages of a Livewire storefront.
+
 <Note>
-  The admin pages are Livewire components. On the requests a component sends after the page has loaded, Livewire only runs the middleware in its persistent list. If your middleware restricts access, also register it with `Livewire::addPersistentMiddleware()` in the `boot()` method of a service provider.
+  Before 2.12.4, Livewire only runs the middleware of its persistent list on the requests a component sends after the page has loaded. On those versions, also register a middleware that restricts access with `Livewire::addPersistentMiddleware()` in the `boot()` method of a service provider.
 </Note>
 
 ## Custom Routes

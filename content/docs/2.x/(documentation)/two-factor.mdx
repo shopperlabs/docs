@@ -87,6 +87,29 @@ Each recovery code works once. After you use one, Shopper replaces it with a new
 
 After a password reset, a user with two-factor authentication is sent back to the login page and goes through the challenge, instead of being signed in directly.
 
+Since 2.12.4, each code from the app signs in once. When the default code provider accepts a code, it holds a cache lock on it for as long as the code stays valid, so the same code is refused the second time, even when it comes from another browser. The user waits for the app to show the next code. A recovery code is read and replaced under a lock too, so two sign-ins at the same moment cannot both use it.
+
+<Warning>
+The lock goes through the default cache store of your application, which must support atomic locks: `database`, `redis`, `memcached`, `dynamodb` or `file`. With `apc`, which has no locks, a sign-in with a code fails with an error. When the admin panel runs on several servers, they must share that store: with `file`, each server keeps its own locks, and a code used on one server is accepted once more by each of the others. The `array` and `null` stores keep no lock between requests, so a used code is never refused.
+</Warning>
+
+Since 2.12.4, while `2fa_enabled` is `true`, the admin panel accepts a user who has two-factor authentication only after a sign-in on its own login page, which stores the user's ID in the session under the `shopper.auth.user` key. The `Authenticate` middleware of the admin panel compares it with the signed-in user on every admin request, Livewire requests included. When the key is missing or holds another ID, Shopper signs the user out, invalidates the session and redirects to the login page. Any sign-in on the admin guard removes the key, so a sign-in made outside the admin panel, such as the login of a storefront that shares the `web` guard, does not open it, and the invalidated session also ends the storefront session of that user. Turning two-factor authentication on from the profile page stores the key, so the session of that user stays open.
+
+**Remember me** does not keep such a user signed in: when the session ends, the remember cookie signs the user in again on the guard, which removes the key, so the next admin request goes back to the login page.
+
+### Signing In from Your Own Code
+
+Code that signs a user in to the admin panel without its login page, such as a single sign-on callback or an impersonation tool, stores the key itself, or a user with two-factor authentication is signed out on their first admin request. Store it only once your code has checked a second factor, or trusts the one of the identity provider. This sign-in stores the key after the login, because the login removes it:
+
+```php
+use Shopper\Facades\Shopper;
+
+Shopper::auth()->login($user);
+
+session()->regenerate();
+session()->put('shopper.auth.user', $user->getAuthIdentifier());
+```
+
 ## Disable Two-Factor Authentication
 
 From your administrator interface, click your profile picture in the upper right corner, then click **Personal Account**.
@@ -135,7 +158,7 @@ class User extends Authenticatable implements ShopperUser, HasStoreAuthenticatio
 
 The traits encrypt the secret and the recovery codes before saving them. `getStoreAuthenticationHolderName()` returns the user's email: the authenticator app lists the account under `config('app.name')` and that email. Override the method to show another name.
 
-Shopper generates the secret, builds the QR code URL and checks the codes through `Shopper\Contracts\TwoFactorAuthenticationProvider`, bound in the container to an implementation based on `pragmarx/google2fa`. Bind your own class to this contract in a service provider to use another TOTP library.
+Shopper generates the secret, builds the QR code URL and checks the codes through `Shopper\Contracts\TwoFactorAuthenticationProvider`, bound in the container to an implementation based on `pragmarx/google2fa`. Bind your own class to this contract in a service provider to use another TOTP library. The login page only checks whether `verify()` returns a truthy value. The refusal of a code that was already used lives in the default provider, with the cache lock described in [Logging in with Two-Factor Authentication](#logging-in-with-two-factor-authentication), so a replacement must refuse a code it already accepted itself.
 
 Enabling two-factor authentication dispatches the `Shopper\Events\TwoFactor\TwoFactorAuthenticationEnabled` event, with the user in its `$user` property.
 

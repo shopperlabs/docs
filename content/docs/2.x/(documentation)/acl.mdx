@@ -99,15 +99,16 @@ Since v2.8, `access_setting` is the only permission that grants write access to 
 
 ### Team Management Safeguards
 
-Holding `access_setting` grants write access to the team settings surfaces, but since v2.11.2 it no longer grants unrestricted control over the access control system itself, so you can give it to a staff member who configures shipping or taxes without handing them control of roles and permissions. Non administrator users are subject to three rules:
+Holding `access_setting` grants write access to the team settings surfaces, but since v2.11.2 it no longer grants unrestricted control over the access control system itself, so you can give it to a staff member who configures shipping or taxes without handing them control of roles and permissions. Non administrator users are subject to four rules:
 
 | Rule | Effect |
 |------|--------|
 | The administrator role cannot be targeted | A non administrator cannot open, update, delete the administrator role, or assign it to a new team member |
 | A permission can only be granted if the acting user holds it | A staff member cannot give a role a capability they do not have themselves |
+| A role can only be assigned if the acting user holds all its permissions | Since 2.12.4, a staff member creates a team member only on a role whose permissions they all hold, and never on a role without permissions, such as the `manager` role of a fresh install |
 | Permission definitions are administrator only | Creating, generating or deleting a permission requires the administrator role |
 
-Administrators are unaffected: each rule is skipped when the acting user has the administrator role. Removing a team member is also limited to administrators, and an administrator account cannot be removed from the panel. Permissions and roles flagged with `can_be_removed` set to `false` are also protected on the server, not only hidden in the UI.
+Administrators are unaffected: each rule is skipped when the acting user has the administrator role. Two safeguards of 2.12.4 apply to administrators too: the `user` role of customers cannot be opened or changed from the team settings, and the name of the roles Shopper installs cannot be edited from their role page. Removing a team member is also limited to administrators, and an administrator account cannot be removed from the panel. Permissions and roles flagged with `can_be_removed` set to `false` are also protected on the server, not only hidden in the UI.
 
 ### Generating Permissions
 

@@ -75,6 +75,8 @@ After enabling two-factor authentication:
 
 To use a recovery code instead, click **Use a recovery code**.
 
+Each code from the app signs you in once. If you sign in again before the app shows a new code, Shopper refuses the code you already used: wait for the next one, which appears within 30 seconds.
+
 <Screenshot src="/images/v2/two-factor-authentication.png" alt="Two-Factor Login" />
 
 ## Disabling Two-Factor Authentication
@@ -141,7 +143,7 @@ Each recovery code can only be used once. After using a code:
 ### Code Not Working?
 
 - **Check the time** - Your phone's time must be accurate
-- **Try the next code** - Codes refresh every 30 seconds
+- **Try the next code** - Codes refresh every 30 seconds, and a code that already signed you in is refused
 - **Use a recovery code** - If you can't generate valid codes
 
 ### Locked Out?

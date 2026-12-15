@@ -94,6 +94,8 @@ The page renders next to the sidebar of the admin panel, under its top bar:
 
 <Screenshot src="/images/v2/extending-controller.png" alt="Posts page of the admin panel listing four blog post titles, with a Blog group in the sidebar" />
 
+Since 2.12.4, `x-shopper::layouts.base`, the layout of the login and password reset pages, has no slide-over container: only `x-shopper::layouts.app` renders it, so a page built on the base layout cannot open a slide-over.
+
 ## Using Livewire Components
 
 Livewire is the recommended approach since the entire Shopper admin is built with Livewire. The `pages` configuration in `config/shopper/admin.php` sets the namespace and view path used by the `make:shopper-page` command:
@@ -152,6 +154,8 @@ To add your custom page to the admin sidebar, create a sidebar extension. See th
 ## Authorization Pattern for Custom Admin Components
 
 Custom Livewire components that extend or mimic Shopper's admin surfaces (orders, products, customers, settings) must follow the authorization pattern that Shopper enforces internally. Skipping any of these steps reintroduces the bypass surface that v2.8 closed across the shipped components.
+
+To show a notification instead of an error page when a check fails, add the `Shopper\Traits\HandlesAuthorizationExceptions` trait to the component. A check that fails in `mount()` still sends the user to the forbidden page of the admin panel, and a check that fails in a later action shows an "Unauthorized" notification. Since 2.12.4, the trait keeps its state in a protected property, so the code that opens a slide-over can no longer pass a value that turns a refusal in `mount()` into a notification. The public `mountedHandlesAuthorizationExceptions` property is removed.
 
 ### Chain `authorize()` on Filament Actions
 
