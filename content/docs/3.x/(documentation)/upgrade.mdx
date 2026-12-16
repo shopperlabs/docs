@@ -35,12 +35,14 @@ Update the Shopper packages in your `composer.json`:
 "shopper/framework": "^3.0", // [!code ++]
 ```
 
-If you installed `shopper/stripe`, change it to `^3.0` as well. Then install the upgrade package as a development dependency and update:
+If you installed `shopper/stripe`, change it to `^3.0` as well. Then add the upgrade package as a development dependency and update everything in one run:
 
 ```bash
-composer require shopper/upgrade:^3.0 --dev
+composer require shopper/upgrade:^3.0 --dev --no-update
 composer update
 ```
+
+`--no-update` only writes the package to `composer.json`. Without it, `composer require` updates `shopper/upgrade` alone and keeps `shopper/framework` at its locked 2.x version, which the `^3.0` constraint refuses, so the command stops with a "fixed to v2.12.4 (lock file version) by a partial update" error.
 
 <Note>
 While 3.0 is in release candidates, Composer installs it only with `"minimum-stability": "rc"` and `"prefer-stable": true` in your `composer.json`. Shopper's own packages depend on each other at the release candidate version, so requiring `shopper/framework:^3.0@rc` alone is not enough.
