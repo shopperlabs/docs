@@ -193,7 +193,7 @@ $billingAddress = $customer->addresses()
 
 ## Query Scopes
 
-`customers()` keeps the users who have neither the admin nor the manager role, plus every user with the `user` role. A user with no role at all matches it, and so does a team member whose only role is a custom role you created. `administrators()` keeps the users with the admin or the manager role. The role names come from [Role Configuration](#role-configuration):
+`customers()` keeps the users who have no role other than the `user` role, so a user with no role at all matches it. A team member never does, whatever their role, even after placing an order on the store gives them the `user` role as well: the Team screen lists exactly the users that `customers()` leaves out. `administrators()` keeps the users with the admin or the manager role. The role names come from [Role Configuration](#role-configuration):
 
 ```php
 use App\Models\User;
