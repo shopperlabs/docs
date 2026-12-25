@@ -18,7 +18,7 @@ Install the package from npm. It brings `@shopperlabs/shopper-types` with it and
 npm install @shopperlabs/shopper-sdk
 ```
 
-The package is published as an ES module. Import it with `import`, from TypeScript or from a bundler; `require()` is not supported.
+The package is published as an ES module. Import it with `import`, from Node.js, TypeScript or a bundler. `require()` loads it on Node.js 22.12 and later, which can require an ES module.
 
 The Laravel application must run the Store API first, as described on the [Installation](/3.x/installation#install-the-store-api) page.
 
