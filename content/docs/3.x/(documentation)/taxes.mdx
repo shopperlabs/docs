@@ -16,7 +16,7 @@ The tax system has four parts:
 3. `TaxRateRule`: a target on a rate. When a cart line, or the shipping of the cart, matches a rule, that rate replaces the default rate of the zone.
 4. `TaxCalculationProvider`: the service that receives an item and a context and returns `TaxLine` value objects. The built-in `Shopper\Core\Taxes\SystemTaxProvider` reads the zones, rates and rules above.
 
-When a cart is calculated, the `CalculateTax` step reads the shipping address of the cart, `Shopper\Core\Taxes\TaxCalculator` resolves the zone of that address and the provider of the zone, and the step stores one `CartLineTaxLine` for each tax line the provider returns for a line, and one `CartShippingTaxLine` for each tax line of the shipping amount. When the customer checks out, the order copies those lines.
+When a cart is calculated, the `CalculateTax` step reads the [tax address](#cart-integration) of the cart, `Shopper\Core\Taxes\TaxCalculator` resolves the zone of that address and the provider of the zone, and the step stores one `CartLineTaxLine` for each tax line the provider returns for a line, and one `CartShippingTaxLine` for each tax line of the shipping amount. When the customer checks out, the order copies those lines.
 
 ## Tax Zones
 
@@ -50,9 +50,9 @@ $californiaZone = resolve(TaxZone::class)::query()->create([
 ]);
 ```
 
-To find the zone of a shipping address, the calculator first looks for a zone of the address country whose `province_code` equals the `state` of the address. When none exists, it falls back to the zone of that country with no `province_code`. When the country has no zone either, the cart has no tax.
+To find the zone of the tax address, the calculator first looks for a zone of the address country whose `province_code` equals the `state` of the address. When none exists, it falls back to the zone of that country with no `province_code`. When the country has no zone either, the cart has no tax.
 
-The comparison is an exact string match. The admin panel suggests ISO 3166-2 codes such as `US-CA` or `FR-IDF`; whichever format you choose for `province_code`, your storefront must send the same value in the `state` of the shipping address.
+The comparison is an exact string match. The admin panel suggests ISO 3166-2 codes such as `US-CA` or `FR-IDF`; whichever format you choose for `province_code`, your storefront must send the same value in the `state` of the shipping and billing addresses.
 
 The `display_name` attribute returns the translated name of the country, followed by the zone name when the zone has one.
 
@@ -67,7 +67,7 @@ Zones are stored in the `sh_tax_zones` table (`sh_` is the default [table prefix
 | `parent_id` | bigint | yes | null | Parent zone, stored for your own code: `SystemTaxProvider` does not read it |
 | `provider_id` | bigint | yes | null | The [tax provider](#tax-providers) of the zone, the default provider when null |
 | `name` | string | yes | null | Label of the zone |
-| `province_code` | string | yes | null | Province or state, compared with the `state` of the shipping address |
+| `province_code` | string | yes | null | Province or state, compared with the `state` of the tax address |
 | `is_tax_inclusive` | boolean | no | `false` | Whether prices already include tax |
 | `metadata` | jsonb | yes | null | Your own data, cast to an array |
 | `created_at` | timestamp | yes | null | Creation timestamp |
@@ -346,7 +346,7 @@ Shipping is taxed at the default rate of the zone, unless a [`shipping` rule](#r
 
 Tax calculation is a step of the cart pipeline. `Shopper\Cart\Pipelines\CalculateTax` runs after the automatic promotions and the discount codes, so the tax base of a line is its subtotal minus its discount adjustments. The tax base of the shipping is the `shipping_amount` of the cart.
 
-The step first deletes the `CartLineTaxLine` records of every line and the `CartShippingTaxLine` records of the cart. It then reads the country (`cca2`) and the `state` of the cart's shipping address. When the cart has no shipping address, or the address has no country, the step stops there and the cart has no tax. Otherwise it builds a `TaxCalculationContext` with the country code, the `state` as province code and the customer ID of the cart, then, for each cart line:
+The step first deletes the `CartLineTaxLine` records of every line and the `CartShippingTaxLine` records of the cart. It then reads the country (`cca2`) and the `state` of the tax address of the cart, which `$cart->taxContext()` resolves: the shipping address when at least one line ships, the billing address when none does, such as a cart of e-books. One address never stands in for the other. A cart that ships has no tax until it has a shipping address, a cart that does not ship has none until it has a billing address, and the Store API refuses to open a payment session or complete that cart without it (`billing_address_required`). When the tax address is missing or has no country, the step stops there and the cart has no tax. Otherwise it builds a `TaxCalculationContext` with the country code, the `state` as province code and the customer ID of the cart, then, for each cart line:
 
 1. Skips the line when its taxable amount is zero or less.
 2. Wraps the line in a `Shopper\Cart\Taxes\CartLineTaxAdapter` and passes it to `TaxCalculator::calculate()`.

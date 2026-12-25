@@ -177,7 +177,7 @@ An empty list does not always mean the same thing, and `meta.warnings` explains 
 | A carrier did not answer | The options of the other carriers | "Rates from "UPS" are temporarily unavailable." |
 | A carrier quoted in another currency | The options in the cart currency | "Options priced in USD were removed: the cart is priced in EUR." |
 
-A line ships unless it holds a virtual product added as a product, such as an e-book. A variant always counts as shippable, even when its product is virtual. When the shipping address is outside the zone, switch the cart to the zone of that country with `zone_code`, as described in [Cart](/3.x/store-api/cart), and list the options again.
+A line ships unless it holds a virtual or external product added as a product, such as an e-book. A cart where no line ships is taxed at its billing address, as [Taxes](/3.x/taxes#cart-integration) describes, and needs one before a payment session or the checkout. A variant always counts as shippable, even when its product is virtual. When the shipping address is outside the zone, switch the cart to the zone of that country with `zone_code`, as described in [Cart](/3.x/store-api/cart), and list the options again.
 
 A cart created without a known `X-Shopper-Zone` header, in an application that sets no `shopper.http.zone.default_code`, has no zone. Listing its options answers `422` with the generic code `http_error` and the detail "The cart has no shipping zone, so no shipping option applies to it.": set a zone on the cart first.
 
@@ -537,6 +537,7 @@ The API answers `201 Created` with the session. With Stripe, its `id` is the Pay
 | 422 | `quantity_rule_violated` | A quantity breaks a rule of its price, details in `meta` |
 | 422 | `shipping_method_required` | The cart has no shipping method |
 | 422 | `shipping_address_required` | The cart has products to ship and no shipping address |
+| 422 | `billing_address_required` | No line of the cart ships and the cart has no billing address |
 | 422 | `shipping_option_unavailable` | The shipping option is no longer quoted |
 | 422 | `shipping_price_changed` | The shipping option costs more |
 | 422 | `cart_nothing_to_collect` | The total is zero |
@@ -581,6 +582,7 @@ The API checks the cart before it calls the provider. Each failure answers with 
 | `quantity_rule_violated` | 422 | `/data/attributes/cart` | A quantity breaks a rule of its price, details in `meta` |
 | `shipping_method_required` | 422 | `/data/attributes/shipping_method` | Set a shipping method |
 | `shipping_address_required` | 422 | `/data/attributes/shipping_address` | Set a shipping address on the cart |
+| `billing_address_required` | 422 | `/data/attributes/billing_address` | Set a billing address on the cart |
 | `shipping_option_unavailable` | 422 | `/data/attributes/shipping_method` | The option is no longer quoted: choose another one |
 | `shipping_price_changed` | 422 | `/data/attributes/shipping_method` | The option costs more: set the shipping method again to accept the new price |
 | `shipping_provider_unavailable` | 503 | | The carrier did not answer: retry after `Retry-After` (5 seconds) |
@@ -753,6 +755,7 @@ The email of the order is the email of the cart, or the account email of the cus
 | 422 | `email_required` | A guest cart has no email |
 | 422 | `shipping_method_required` | The cart has no shipping method |
 | 422 | `shipping_address_required` | The cart has products to ship and no shipping address |
+| 422 | `billing_address_required` | No line of the cart ships and the cart has no billing address |
 | 422 | `shipping_option_unavailable` | The shipping option is no longer quoted |
 | 422 | `shipping_price_changed` | The shipping option costs more |
 | 422 | `payment_session_required` | An online payment method has no payment session and the total is not zero |
@@ -790,6 +793,7 @@ The complete call runs the checks of the payment session again, and adds its own
 | `email_required` | 422 | `/data/attributes/email` | Set an email on the cart |
 | `shipping_method_required` | 422 | `/data/attributes/shipping_method` | Set a shipping method |
 | `shipping_address_required` | 422 | `/data/attributes/shipping_address` | Set a shipping address on the cart |
+| `billing_address_required` | 422 | `/data/attributes/billing_address` | Set a billing address on the cart |
 | `shipping_option_unavailable` | 422 | `/data/attributes/shipping_method` | Choose another shipping option |
 | `shipping_price_changed` | 422 | `/data/attributes/shipping_method` | Set the shipping method again to accept the new price |
 | `shipping_provider_unavailable` | 503 | | Retry after `Retry-After` (5 seconds) |
@@ -824,7 +828,7 @@ Time passes between the basket and the payment: a price changes in the admin pan
 
 On `price_changed`, the cart already holds the new prices: read it again, show the new total to the customer, and open the payment session again once they accept it. On `shipping_price_changed`, the cart keeps the old shipping price until the storefront sets the shipping method again.
 
-Once the provider has collected the payment, the order keeps what the customer paid for: the API honors the paid prices and the paid shipping price, and a price change no longer blocks the order. Missing stock still does, and the API then gives the payment back before it answers `payment_released`.
+Once the provider has collected the payment, the order keeps what the customer paid for: the API honors the paid prices, the paid shipping price and the paid tax, and neither a price change nor a product that starts or stops shipping blocks the order. Missing stock still does, and the API then gives the payment back before it answers `payment_released`.
 
 ## Retries, Idempotency and Locking
 

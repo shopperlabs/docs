@@ -254,6 +254,7 @@ These codes come from the state of the cart as a whole:
 | `cart_line_metadata_conflict` | 422 | `metadata` | The product is already in the cart with other `metadata` | Update that line, or remove it first |
 | `cart_nothing_to_collect` | 422 | `cart` | A payment session on a cart whose total is zero | Complete the cart without a payment session |
 | `email_required` | 422 | `email` | Checkout of a guest cart without an email. A customer's cart uses the email of the account | Set the email on the cart |
+| `billing_address_required` | 422 | `billing_address` | Checkout or a payment session on a cart where no line ships and that has no billing address | Set a billing address on the cart |
 
 ### Promotions
 

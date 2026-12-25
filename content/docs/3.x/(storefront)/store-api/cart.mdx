@@ -573,7 +573,7 @@ Each address object takes the same fields, listed under each one:
 <Params title="Body">
 
 <Field name="shipping_address" type="object">
-  The delivery address. Required when `billing_address` is missing.
+  The delivery address. Required when `billing_address` is missing. A cart where at least one line ships is taxed at this address.
 
 <Field name="first_name" type="string">
   First name, up to 255 characters.
@@ -618,7 +618,7 @@ Each address object takes the same fields, listed under each one:
 </Field>
 
 <Field name="billing_address" type="object">
-  The billing address. Required when `shipping_address` is missing.
+  The billing address. Required when `shipping_address` is missing. A cart where no line ships is taxed at this address.
 
 <Field name="first_name" type="string">
   First name, up to 255 characters.

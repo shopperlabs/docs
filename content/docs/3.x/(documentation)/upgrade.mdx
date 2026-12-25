@@ -764,6 +764,14 @@ The `shopper.settings.index` route goes with the `Index` page: link to `shopper.
 
 2.x stored the `is_combinable` flag of a tax rate and showed it in the admin panel, but charged the province rate alone. 3.0 adds the rate of the country zone of the same country to a combinable rate of a province zone, as [Combinable Rates](/3.x/taxes#combinable-rates) describes, so a cart shipped to that province gets a second tax line. Turn the flag off on the province rates that already include the national tax. Carts get the new taxes at their next calculation; orders placed before the upgrade keep theirs.
 
+### Carts That Do Not Ship Are Taxed at the Billing Address
+
+**Likelihood of Impact: Low**
+
+*Affects stores that sell virtual or external products.*
+
+2.x and the 3.0 release candidates taxed a cart at its shipping address only, so a cart of virtual or external products sent with a billing address alone had no tax. 3.0 taxes a cart where no line ships in the zone of its billing address, and a cart where at least one line ships in the zone of its shipping address, as [Cart Integration](/3.x/taxes#cart-integration) describes. The Store API answers `422 billing_address_required` when a cart where no line ships opens a payment session or checks out without a billing address, even when it has a shipping address. Changing the billing address of that cart releases its open payment session. Code that fills a cart with `CartManager` and places the order with `CreateOrderFromCartAction` gets no such check: a cart where no line ships and that has a shipping address only, taxed until now, has no tax until it gets a billing address. Storefronts that send the same address as shipping and billing, like the starter kits, see no change.
+
 ### Published Scope Compares the Time
 
 **Likelihood of Impact: Low**
