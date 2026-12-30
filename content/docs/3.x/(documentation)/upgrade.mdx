@@ -79,7 +79,7 @@ php artisan shopper:upgrade --path=app,src
 
 In a CI job or any run without a terminal, the confirmation answers no and the command stops. Pass `--force` to run every step without asking.
 
-If a run stops partway, run the remaining steps one by one with their own commands from the table.
+If a run stops partway, run the remaining steps one by one with their own commands from the table. When step 6 cannot move a file, the command lists it and exits with a failure code: fix the cause, then run `php artisan shopper:files:secure` again as the web server user.
 
 <Warning>
 The command leaves stored amounts as they are. A store that sells in a zero-decimal currency, such as XAF or JPY, checks whether it needs the separate fix described in [Zero-Decimal Amounts](#zero-decimal-amounts). A store that sells in HTG or in a three-decimal currency, such as KWD, checks whether it needs the conversion described in [HTG and Three-Decimal Amounts](#htg-and-three-decimal-amounts).
@@ -100,6 +100,8 @@ php artisan shopper:link --force
 php artisan shopper:files:secure
 php artisan up
 ```
+
+Run `shopper:files:secure` as the web server user, so it can read and delete the original files. When it exits with a failure code, the files it lists are still public: fix the cause and run it again.
 
 Add `php artisan shopper:upgrade:fix-zero-decimal-currencies --force` after the permissions only when the production store still holds amounts multiplied by 100, or ran the fix under 2.x or on a 3.0 RC, as explained in [Zero-Decimal Amounts](#zero-decimal-amounts). Run it with `--dry-run` on production first to read the discounts and rules it lists: with `--force`, it does not stop for them.
 
@@ -600,7 +602,7 @@ The manual driver now refunds: `refundPayment()` returns a successful result wit
 
 *Affects code that reads `$order->refund` or creates `OrderRefund` records, and custom Order models that implement the contract themselves.*
 
-2.x wrote no `OrderRefund` record, and an order had one through `refund()`. In 3.0, `PaymentProcessingService` writes one record for each refund and keeps its status in step with the refund transaction, as described in [Order Refunds](/3.x/payments#order-refunds). The `refund(): HasOne` relationship of the order becomes `refunds(): HasMany`, on the model and on `Shopper\Core\Models\Contracts\Order`:
+2.x wrote no `OrderRefund` record, and an order had one through `refund()`. In 3.0, `PaymentProcessingService` writes one record for each refund and keeps its status in step with the refund transaction, as described in [Order Refunds](/3.x/payments#order-refunds). The Refunds page of the admin panel lists these records, so a 2.x refund without a record does not appear there. The `refund(): HasOne` relationship of the order becomes `refunds(): HasMany`, on the model and on `Shopper\Core\Models\Contracts\Order`:
 
 ```php
 use Shopper\Core\Enum\OrderRefundStatus;
@@ -705,7 +707,7 @@ Shopper 3.0 requires `laravel/scout` and makes products, brands, categories, col
 
 *Affects stores that sell downloadable products.*
 
-The files of virtual products move to the disk set in `shopper.media.storage.files_disk`, the private `local` disk by default. Each moved file gets a new `id`, so code or links that store a file id need the new one. See [Downloadable Files](/3.x/products#downloadable-files).
+The files of virtual products move to the disk set in `shopper.media.storage.files_disk`, the private `local` disk by default. Each moved file gets a new `id`, so code or links that store a file id need the new one. A file the command could not move stays public until you fix the cause and run it again. See [Downloadable Files](/3.x/products#downloadable-files).
 
 ### Removed Classes and Components
 

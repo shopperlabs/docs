@@ -124,7 +124,7 @@ Each resource has five permissions: `browse` (the list page), `read` (a single r
 | `suppliers` | Products | Suppliers |
 | `tags` | Products | Tags |
 | `reviews` | Products | Reviews |
-| `orders` | Sales | Orders, shipments and abandoned carts |
+| `orders` | Sales | Orders, shipments, abandoned carts and refunds |
 | `discounts` | Sales | Discounts |
 | `campaigns` | Sales | Campaigns |
 | `customers` | Customers | Customers |
@@ -164,7 +164,7 @@ Every page of the admin panel checks its permission when it loads, and the actio
 | Variants | `products.edit` to open the variant page, `products.variants.create` to add variants, `products.variants.edit` to generate variants and to change a variant, its stock, its media and its prices, `products.variants.delete`. Generating variants also checks `products.variants.create` when it adds variants and `products.variants.delete` when it removes some |
 | Brands, categories, collections, attributes, suppliers, tags | `{resource}.browse` for the list, then `{resource}.create`, `{resource}.edit` and `{resource}.delete` for the matching actions |
 | Reviews | `reviews.browse` for the list, `reviews.edit` to approve or reject a review, `reviews.delete` to delete a review or mark it as spam |
-| Orders | `orders.browse` for the orders, shipments and abandoned carts lists, `orders.read` for an order or a shipment, `orders.edit` for every action on an order: status changes, notes, shipping labels, shipment events |
+| Orders | `orders.browse` for the orders, shipments, abandoned carts and refunds lists, `orders.read` for an order or a shipment, `orders.edit` for every action on an order: status changes, notes, shipping labels, shipment events |
 | Customers | `customers.browse` for the list, `customers.read` for a customer, `customers.create`, `customers.delete` to anonymize a customer |
 | Discounts | `discounts.browse` for the list, `discounts.create` to add or duplicate a discount, `discounts.edit`, `discounts.delete` |
 | Campaigns | `campaigns.browse` for the list, then `campaigns.create`, `campaigns.edit` and `campaigns.delete` |

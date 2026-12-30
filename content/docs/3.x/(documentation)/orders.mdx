@@ -519,7 +519,7 @@ Orders have no feature flag: the orders section of the admin panel is always on.
 | `generator` | prefix `ORD`, separator `-`, date `Ymd`, sequence from 0, padded to 6 digits with `0` | The [order number](#order-number-generation) format |
 | `reclaim_pending_after_hours` | `24` | The delay before [an unpaid order is reclaimed](#reclaiming-pending-orders), `null` to turn it off |
 
-The order pages of the admin panel are Livewire components you can replace. `php artisan shopper:component:publish order` creates `config/shopper/components/order.php`, which lists the pages (`order-index`, `order-detail`, `order-shipments`, `order-abandoned-carts`), the sections of the order page (`order-customer`, `order-fulfillment`, `order-items`, `order-notes`, `order-summary`) and the slide-overs, as described in [Components](/3.x/configuration#components).
+The order pages of the admin panel are Livewire components you can replace. `php artisan shopper:component:publish order` creates `config/shopper/components/order.php`, which lists the pages (`order-index`, `order-detail`, `order-shipments`, `order-abandoned-carts`, `order-refunds`), the sections of the order page (`order-customer`, `order-fulfillment`, `order-items`, `order-notes`, `order-summary`) and the slide-overs, as described in [Components](/3.x/configuration#components). A `config/shopper/components/order.php` published before the Refunds page existed needs the `order-refunds` key added by hand: Laravel does not merge the keys inside `pages`.
 
 ## Creating Orders
 
@@ -688,7 +688,7 @@ The admin panel checks these permissions on the order pages:
 
 | Permission | Checked for |
 |------------|-------------|
-| `orders.browse` | The Orders, Shipments and Abandoned Carts pages, their sidebar entries, and the order widgets of the dashboard |
+| `orders.browse` | The Orders, Shipments, Abandoned Carts and Refunds pages, their sidebar entries, and the order widgets of the dashboard |
 | `orders.read` | The order page and the shipment details |
 | `orders.edit` | Every action of the order page, the private note, shipping labels and shipment events |
 
@@ -696,7 +696,7 @@ The admin panel checks these permissions on the order pages:
 
 ## In the Admin
 
-The **Orders** page lists the orders under the All, Open (New or Processing, not shipped yet), Paid, Fulfilled, Cancelled and Archived tabs, and filters them by number, customer, status, payment status, shipping status and date. The order page shows the items, the summary with the refunds of the order and the net collected amount, the customer and the addresses, the private note and the fulfillment, with the actions of [Order Status Flow](#order-status-flow) and the forms to create shipping labels and record shipment events. The **Shipments** page lists every package, and the **Abandoned Carts** page lists the carts that never became orders. The [User Guide](/3.x/user-guide) walks through these screens.
+The **Orders** page lists the orders under the All, Open (New or Processing, not shipped, not fully refunded, not waiting for an online payment), Payment pending (New or Processing, not shipped, waiting for an online payment, the `unpaidOnline()` scope), Paid, Fulfilled, Cancelled and Archived tabs, and filters them by number, customer, status, payment status, shipping status and date. The order page shows the items, the summary with the refunds of the order and the net collected amount, the customer and the addresses, the private note and the fulfillment, with the actions of [Order Status Flow](#order-status-flow) and the forms to create shipping labels and record shipment events. The **Shipments** page lists every package, the **Abandoned Carts** page lists the carts that never became orders, and the **Refunds** page lists the [refunds](/3.x/payments#order-refunds) of every order. The [User Guide](/3.x/user-guide) walks through these screens.
 
 ## From a Storefront
 

@@ -7,7 +7,7 @@ When a customer places an order on your store, it appears under **Sales > Orders
 
 ## Order List
 
-To see where every order stands, open **Sales > Orders**. The **Orders** menu item shows a badge with the number of **New** orders, so you know when orders are waiting for you.
+To see where every order stands, open **Sales > Orders**. The **Orders** menu item shows a badge with the number of **New** orders, so you know when orders are waiting for you. Orders you refunded in full and orders still waiting for an online payment are not counted.
 
 The list has the columns **#** (order number), **Date**, **Status**, **Price amount**, **Purchased** (the ordered items), and **Customer**. The **Status** column shows a payment badge and a shipping badge, or a single **Cancelled** or **Archived** badge, so you see where the order stands at a glance. The **Currency**, **Zone**, and **Channel** columns are hidden by default, and you can hide **Date** and **Customer**: use the column selector above the table.
 
@@ -20,7 +20,8 @@ The tabs at the top filter orders by their current state. Each tab shows how man
 | Tab | What it shows |
 |-----|---------------|
 | **All** | Every order in your store |
-| **Open** | **New** and **Processing** orders that are not shipped yet |
+| **Open** | **New** and **Processing** orders that are not shipped yet, without the ones you refunded in full or the ones waiting for an online payment. An order to be paid on delivery or by bank transfer stays here |
+| **Payment pending** | **New** and **Processing** orders that are not shipped yet and whose online payment has not been received |
 | **Paid** | Orders where payment has been received |
 | **Fulfilled** | Orders with the shipping status **Shipped** or **Partially shipped** |
 | **Cancelled** | Orders that were cancelled |
@@ -153,7 +154,7 @@ The dropdown contains context-sensitive actions:
 
 ### Refunds
 
-To give money back to a customer, click **Refund** in the order header. The button appears while the payment is **Paid** or **Partially refunded** and part of it can still be refunded, whatever the order status. You refund the whole amount or part of it, and the payment status changes to **Refunded** or **Partially refunded**. Cancelling an order does not refund the customer: refund the payment as well. The [Refunds](/3.x/user-guide/sales/refunds) page covers the amounts, the reasons, each payment method and failed refunds.
+To give money back to a customer, click **Refund** in the order header. The button appears while the payment is **Paid** or **Partially refunded** and part of it can still be refunded, whatever the order status. You refund the whole amount or part of it, and the payment status changes to **Refunded** or **Partially refunded**. Cancelling an order does not refund the customer: refund the payment as well. The [Refunds](/3.x/user-guide/sales/refunds) page covers the amounts, the reasons, each payment method and failed refunds. **Sales > Orders > Refunds** lists the refunds of all your orders.
 
 ## Fulfillment
 

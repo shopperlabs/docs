@@ -1,9 +1,9 @@
 ---
 title: Refunds
-description: "Give money back to a customer from the order page, in full or in part, and follow each refund in the order summary."
+description: "Give money back to a customer from the order page, in full or in part, and find every refund of your store in one list."
 ---
 
-When a customer returns a product, cancels after paying, or was charged twice, you give the money back from the order page. Shopper sends the refund through the order's payment method, changes the payment status and lists the refund in the order summary.
+When a customer returns a product, cancels after paying, or was charged twice, you give the money back from the order page. Shopper sends the refund through the order's payment method, changes the payment status and lists the refund in the order summary. The **Refunds** page lists the refunds of all your orders.
 
 ## When You Can Refund
 
@@ -69,7 +69,7 @@ The order summary lists each refund under the **Total**: a **Refunded** line wit
 Apart from the discounts of the order, described below, a refund changes nothing else on the order:
 
 - the order status and the shipping status stay as they are. A **Completed** order stays completed
-- no product goes back into stock. To refund an order you will not ship, cancel it first with **Cancel Order** (see [More Actions](/3.x/user-guide/sales/orders#more-actions)), which returns the items not shipped yet to stock, then refund it. For products that came back after delivery, add the stock yourself (see [Adding Inventory](/3.x/user-guide/catalog/products/standard-product#adding-inventory)), or archive the order once it is fully refunded (see [Archive](/3.x/user-guide/sales/orders#archive)), which returns them to stock. Do not do both: the stock would be counted twice
+- no product goes back into stock. Items not shipped yet stay reserved for the order until you cancel it, as the dialog reminds you. To refund an order you will not ship, cancel it first with **Cancel Order** (see [More Actions](/3.x/user-guide/sales/orders#more-actions)), which returns the items not shipped yet to stock, then refund it. For products that came back after delivery, add the stock yourself (see [Adding Inventory](/3.x/user-guide/catalog/products/standard-product#adding-inventory)), or archive the order once it is fully refunded (see [Archive](/3.x/user-guide/sales/orders#archive)), which returns them to stock. Do not do both: the stock would be counted twice
 - Shopper does not email the customer about the refund
 
 A partially refunded **Processing** order still offers **Mark complete** and completes on its own once every item is delivered. A fully refunded one does neither, and offers **Archive** instead (see [Archive](/3.x/user-guide/sales/orders#archive)).
@@ -77,6 +77,23 @@ A partially refunded **Processing** order still offers **Mark complete** and com
 The refund lowers **Revenue this month** and the **Performance** chart of your dashboard in the month you make it, and the customer's total spent. A pending refund lowers them once it goes through.
 
 When an order used a discount, a full refund gives the use back to the discount: its **Redemptions** go down by one, and a customer limited to one use can use the code again (see [Usage Limits](/3.x/user-guide/marketing/discounts#usage-limits)). When the discount belongs to a [campaign](/3.x/user-guide/marketing/campaigns#how-the-budget-is-used), the full refund also gives the discount amount back to the campaign budget. A partial refund keeps both. Shopper makes these changes a few moments after the refund goes through, and a pending refund changes nothing until the provider confirms it.
+
+## Viewing All Refunds
+
+The **Refunds** page shows what your store gave back without opening orders one by one, for example to compare the refunds of a month with your payment provider. Open **Sales > Orders** in the sidebar, then click **Refunds** below it. The most recent refunds come first.
+
+| Column | Shows |
+|--------|-------|
+| **Order Number** | The order the refund belongs to |
+| **Customer** | The customer's name, or **Guest** for an order placed without an account |
+| **Amount** | The amount refunded, with its currency |
+| **Reason** | The reason of the refund, or a dash when there is none |
+| **Status** | **Refunded** when the money went back, **Pending** while the provider processes the refund, **Rejected** when the provider declined it |
+| **Date** | When the refund was made |
+
+The search box finds the refunds of an order by its order number. Click the filter icon above the table to show only the refunds with one or more **Status** values, or the refunds made between two dates. Click a row to open its order.
+
+This page only lists refunds. To make one, open the order and click **Refund**.
 
 ## How Each Payment Method Refunds
 
@@ -92,10 +109,10 @@ A refund you make in the provider's own dashboard also reaches the order when th
 
 If Shopper cannot send the refund, the message **Failed to refund the payment.** appears with the reason, and the dialog stays open: correct the amount or try again later. If the order has no payment reference from its provider, the message **No payment reference found for this order.** appears and nothing is refunded.
 
-If the provider declines the refund, the same message appears, the payment status does not change and the summary shows no refund line. A refund the provider declines later, after it showed as pending or as refunded, disappears from the summary, its amount becomes refundable again, and the payment status returns to what the remaining refunds give. When that refund had made the order fully refunded, its discounts count the use again and their campaign takes the discount amount back out of its budget, even when the discount or the campaign reached its limit in the meantime. In both cases, Shopper sends a **Refund failed** notification to your administrators and managers (see [Notifications](/3.x/user-guide/getting-started/notifications)).
+If the provider declines the refund, the same message appears, the payment status does not change and the summary shows no refund line. A refund the provider declines later, after it showed as pending or as refunded, disappears from the summary, its amount becomes refundable again, and the payment status returns to what the remaining refunds give. The **Refunds** page keeps it, with the status **Rejected**. When that refund had made the order fully refunded, its discounts count the use again and their campaign takes the discount amount back out of its budget, even when the discount or the campaign reached its limit in the meantime. In both cases, Shopper sends a **Refund failed** notification to your administrators and managers (see [Notifications](/3.x/user-guide/getting-started/notifications)).
 
 ## Permissions
 
-Refunding needs the permission to edit orders, like the other actions of the order page. There is no separate permission for refunds. See [Roles & Permissions](/3.x/user-guide/administration/roles).
+Refunding needs the permission to edit orders, like the other actions of the order page. There is no separate permission for refunds. Opening the **Refunds** page needs the permission to browse orders. See [Roles & Permissions](/3.x/user-guide/administration/roles).
 
 For developer details, see [Refunding a Payment](/3.x/payments#refunding-a-payment) and [Orders](/3.x/orders).

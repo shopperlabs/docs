@@ -152,7 +152,7 @@ To add a section with its own page to the product menu, register a [product sect
 
 ### Order Hooks [#order-hooks]
 
-`OrderRenderHook` targets the order list, order detail, shipments, and abandoned carts pages.
+`OrderRenderHook` targets the order list, order detail, shipments, abandoned carts, and refunds pages.
 
 | Constant | Hook Name | Position |
 |----------|-----------|----------|
@@ -169,6 +169,8 @@ To add a section with its own page to the product menu, register a [product sect
 | `SHIPMENTS_TABLE_AFTER` | `shopper::shipments.index.table.after` | Below the shipments table |
 | `ABANDONED_CARTS_TABLE_BEFORE` | `shopper::abandoned-carts.table.before` | Above the abandoned carts table |
 | `ABANDONED_CARTS_TABLE_AFTER` | `shopper::abandoned-carts.table.after` | Below the abandoned carts table |
+| `REFUNDS_TABLE_BEFORE` | `shopper::refunds.table.before` | Above the refunds table |
+| `REFUNDS_TABLE_AFTER` | `shopper::refunds.table.after` | Below the refunds table |
 
 ### Customer Hooks [#customer-hooks]
 

@@ -455,7 +455,9 @@ To move files stored on another disk to `files_disk`, run the command below. `ph
 php artisan shopper:files:secure
 ```
 
-The command copies each file to `files_disk` and deletes the original, so a moved file gets a new `id`.
+The command copies each file to `files_disk` and deletes the original, so a moved file gets a new `id`. Run it as the web server user, so it can read and delete the originals.
+
+The command lists each file it could not move, with its media ID, its product ID and the reason, continues with the others and exits with a failure code. That file stays on its disk: fix the cause and run the command again. When the file no longer exists on the disk, delete it from the product in the admin panel, otherwise every run reports it.
 
 ## Pricing
 
