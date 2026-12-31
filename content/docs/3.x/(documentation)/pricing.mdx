@@ -257,7 +257,7 @@ app()->call(SavePricingAction::class, [
 ]);
 ```
 
-The action skips an entry whose `amount` is empty or `0`, and never deletes a price: to remove the EUR price of a product, delete its row with `$product->prices()->where('currency_id', $eurCurrencyId)->delete()`. The action ships with the admin panel package, `shopper/framework`.
+The action skips an entry without an `amount`, and saves an `amount` of `0`, which makes the product free in that currency. It never deletes a price: to remove the EUR price of a product, delete its row with `$product->prices()->where('currency_id', $eurCurrencyId)->delete()`. The action ships with the admin panel package, `shopper/framework`.
 
 A [CSV import](/3.x/import) sets prices too, from the `price`, `compare_at_price`, `cost_per_item` and `currency` columns of each row.
 

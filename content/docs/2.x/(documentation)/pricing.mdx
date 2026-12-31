@@ -230,7 +230,7 @@ app()->call(SavePricingAction::class, [
 ]);
 ```
 
-The action uses `updateOrCreate` on each entry, so existing prices for a currency are updated rather than duplicated. An entry without an `amount` (or with `0`) is skipped, and the action never deletes a price: a currency missing from the array keeps its current price.
+The action uses `updateOrCreate` on each entry, so existing prices for a currency are updated rather than duplicated. An entry without an `amount` is skipped, and an `amount` of `0` is saved, which makes the product free in that currency. The action never deletes a price: a currency missing from the array keeps its current price.
 
 ## Retrieving Prices
 
