@@ -371,3 +371,18 @@ Open a pull request to the registry. A workflow validates the entry, and the kit
 The workflow checks the JSON against the registry's schema, refuses a `slug` or a `package` already in the registry, and checks that the GitHub repository exists and has a `shopper-kit.yaml` at its root.
 
 Once the entry is merged, the website reads the manifest, the README and the changelog from the default branch of the repository, along with the date of its last push. It shows the manifest's name, description, version, stack, requirements, dependencies, preview, documentation link and screenshots, and falls back to the registry entry for a description or a preview the manifest leaves empty. The website refreshes this every 24 hours, so a change to the repository can take a day to show. A kit whose manifest the website cannot read does not appear.
+
+### Listing a Paid Kit
+
+You can also list a kit you sell. The website shows its price and a button to your own sales page: you take the payment and give the customer access to the code. Add two fields to the registry entry, always together:
+
+```json title="registry.json"
+{
+    "price": "$79",
+    "checkout": "https://example.com/acme-storefront"
+}
+```
+
+The repository of a paid kit is private, so the website reads the manifest, the README, the changelog and the screenshots from a `kits/<slug>/` folder that you add to the registry in the same pull request. Open a new pull request for each release to keep them up to date.
+
+`shopper:kit:install` only finds public kits. Explain in the README how the customer receives the kit and installs it. The [contributing guide](https://github.com/shopperlabs/starter-kits/blob/main/CONTRIBUTING.md#paid-kits) of the registry has a complete entry and the contents of the folder.
