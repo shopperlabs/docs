@@ -321,12 +321,13 @@ A product with three colors and three sizes needs nine variants. The Generate va
 
 - A combination held by an existing variant keeps that variant, with its name, SKU and price. Its stock shows read-only: the stock of an existing variant changes from its page, per location.
 - A new combination gets a name made of its values, such as `Blue / M`, and the SKU described in [SKU and Barcode](#sku-and-barcode).
-- A variant whose combination is removed from the list is deleted on save.
+- An existing variant that matches no combination, such as a variant without option values, is listed after the combinations and kept.
+- A variant is deleted on save only when its row was removed from the list. A variant created elsewhere while the slide-over is open is kept.
 - When you add an option to a product that already has variants, each variant keeps its ID, SKU and price, and takes the first new combination that contains its values. Its name becomes the name of that combination, such as `Blue / M / Cotton`. The other combinations become new variants.
 
 The price field takes a decimal amount, such as `29.99`, and saves it in cents in the store default currency. For a zero-decimal currency, such as XAF, it takes a whole amount, and for a three-decimal currency, such as KWD, an amount with up to three decimals that it saves in thousandths. The Generate button appears once the product has a value of a Checkbox, ColorPicker or Select attribute.
 
-Before saving, the slide-over validates every row and shows the errors under the fields: a name is required, two rows cannot share a SKU (ignoring case), a price has at most seven digits and two decimals (six digits and three decimals for a three-decimal currency, nine digits and no decimals for a zero-decimal currency), the stock of a new row is a whole number of 0 or more, and each value belongs to the product.
+Before saving, the slide-over validates every row and shows the errors under the fields: a name is required, two rows cannot share a SKU (ignoring case), a SKU cannot belong to another variant of the product, a price has at most seven digits and two decimals (six digits and three decimals for a three-decimal currency, nine digits and no decimals for a zero-decimal currency), the stock of a new row is a whole number of 0 or more, and each value belongs to the product.
 
 ### Permutation Helpers
 
@@ -385,7 +386,7 @@ $variants = app()->call(SaveProductVariantsAction::class, [
 ]);
 ```
 
-The action returns the list with `variant_id` filled in. It deletes every variant of the product whose ID is not in the list, so a list without any `variant_id` replaces all the variants. An entry with a `variant_id` writes the name and the SKU of that variant. The action first clears the SKUs of the kept variants, so two of them can swap SKUs without hitting the unique index, and saves a blank SKU as `null`.
+The action returns the list with `variant_id` filled in. It deletes every variant of the product whose ID is not in the list, so a list without any `variant_id` replaces all the variants. An entry with a `variant_id` writes the name and the SKU of that variant. The action first clears the SKUs that the list uses, so two variants can swap SKUs without hitting the unique index, and saves a blank SKU as `null`. It deletes the missing variants last, so a save that fails does not remove their images.
 
 The action multiplies the price by `10 ** currency_decimals()` of the store default currency to store it: by 100 for most currencies, by 1,000 for a [three-decimal currency](/3.x/money#three-decimal-currencies) and by 1 for a zero-decimal one. A price of 0 leaves the prices untouched, and a price above 0 keeps the existing compare price only when it is higher than the new price. The action does not validate the entries, so check them first, as the slide-over does.
 

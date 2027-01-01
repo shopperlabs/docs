@@ -151,7 +151,7 @@ Pricing information for products and variants:
 interface Price {
   amount: number | null
   compare_amount: number | null
-  cost_amount: number | null
+  cost_amount?: number | null
   currency_id: number
   currency_code: string
   currency?: Currency

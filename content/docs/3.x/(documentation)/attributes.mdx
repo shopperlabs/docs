@@ -453,7 +453,7 @@ foreach ($product->options as $attribute) {
 }
 ```
 
-To remove one value, delete its row through `attributeProducts()`, one model at a time so its swatch image is deleted with it (a query delete leaves the file behind). On a variant product, the variants that carry the value keep it, as in the admin panel, and stay on sale until you regenerate the variants or delete them:
+To remove one value, delete its row through `attributeProducts()`, one model at a time so its swatch image is deleted with it (a query delete leaves the file behind). On a variant product, the variants that carry the value keep it, as in the admin panel, and stay on sale until you delete them:
 
 ```php
 $product->attributeProducts()
@@ -565,7 +565,7 @@ Adding or removing the attributes of a product does not dispatch `ProductUpdated
 $color->delete();
 ```
 
-The foreign keys finish the cleanup: deleting a value removes it from every product and every variant that carried it. Deleting the "Color" attribute of a variant product leaves its variants without a color, so regenerate them or delete them afterwards.
+The foreign keys finish the cleanup: deleting a value removes it from every product and every variant that carried it. Deleting the "Color" attribute of a variant product leaves its variants without a color. They stay on sale, so delete the ones you no longer sell.
 
 ## Permissions
 
