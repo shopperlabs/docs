@@ -19,7 +19,7 @@ The `shopper/framework` constraint in `composer.json` decides which Shopper vers
 }
 ```
 
-The skeleton ships `^3.0.0-rc.4`, a release candidate of Shopper 3. Replace it with `^3.0`, the constraint Shopper's own installation uses, and raise the minimum when the add-on starts to use a feature of a later minor version, such as `^3.2`. When a new Shopper major comes out, test the add-on against it before you widen the constraint to `^3.0|^4.0`. If supporting it means breaking changes, release a new major of the add-on that requires only the new Shopper major, and keep fixing the previous one on its own branch.
+The skeleton ships `^3.0`, the constraint Shopper's own installation uses. Raise the minimum when the add-on starts to use a feature of a later minor version, such as `^3.2`. When a new Shopper major comes out, test the add-on against it before you widen the constraint to `^3.0|^4.0`. If supporting it means breaking changes, release a new major of the add-on that requires only the new Shopper major, and keep fixing the previous one on its own branch.
 
 ## Tagging a Release
 

@@ -162,9 +162,9 @@ When the header is missing or unknown, the API uses the channel whose slug is in
 
 ### Language
 
-The API negotiates `Accept-Language` against the locales of the shop, the keys of `locales` in `config/shopper/admin.php` (`en` and `fr` by default). A regional value matches its base language, so `fr-FR` selects `fr`. A header that matches no locale selects the first one of the list, and a request without the header keeps the application locale.
+The API negotiates `Accept-Language` against the locales of the shop, the keys of `locales` in `config/shopper/admin.php` (`en`, `es`, `fr`, `it`, `sv` and `tr` by default). A regional value matches its base language, so `fr-FR` selects `fr`. A header that matches no locale selects the first one of the list, and a request without the header keeps the application locale.
 
-Products, categories and the other catalog records store their content in one language, so their names and descriptions do not change with the header. The negotiated locale changes the `translated_name` of countries (`Allemagne` for Germany in French, while `name` stays `Germany`), the content of add-ons that translate their own records, and the `detail` of error messages. The API's own messages ship in English, French, Spanish and Swedish. Laravel ships its validation messages in English only: publish them with `php artisan lang:publish` and add a translated copy, such as `lang/fr/validation.php`, to answer validation errors in the visitor's language.
+Products, categories and the other catalog records store their content in one language, so their names and descriptions do not change with the header. The negotiated locale changes the `translated_name` of countries (`Allemagne` for Germany in French, while `name` stays `Germany`), the content of add-ons that translate their own records, and the `detail` of error messages. The API's own messages ship in the same six languages. Laravel ships its validation messages in English only: publish them with `php artisan lang:publish` and add a translated copy, such as `lang/fr/validation.php`, to answer validation errors in the visitor's language.
 
 ## Rate Limits
 

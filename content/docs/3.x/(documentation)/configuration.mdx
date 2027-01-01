@@ -73,14 +73,20 @@ Users without a profile photo get an avatar generated from their initials. These
 
 ### Locales
 
-The languages a user can pick for the admin panel. Each entry maps a locale code to a label and a flag code (ISO 3166-1 alpha-2, lowercase):
+`locales` lists the languages a user can pick for the admin panel. Each entry maps a locale code to a label and a flag code (ISO 3166-1 alpha-2, lowercase):
 
 ```php title="config/shopper/admin.php"
 'locales' => [
     'en' => ['label' => 'English', 'flag' => 'gb'],
+    'es' => ['label' => 'Español', 'flag' => 'es'],
     'fr' => ['label' => 'Français', 'flag' => 'fr'],
+    'it' => ['label' => 'Italiano', 'flag' => 'it'],
+    'sv' => ['label' => 'Svenska', 'flag' => 'se'],
+    'tr' => ['label' => 'Türkçe', 'flag' => 'tr'],
 ],
 ```
+
+The [Languages](/3.x/languages) page explains how to add a language, and how Arabic, Persian and the other right-to-left languages are displayed.
 
 ### Custom Pages
 

@@ -40,35 +40,19 @@ The installer downloads the kit, reads its [manifest](/3.x/starter-kits/creating
 
 It also installs `laravel/boost` as a development dependency.
 
-The installer adds `app/helpers.php`, which the manifest lists in `autoload_files`, to the `autoload.files` of your `composer.json` and runs `composer dump-autoload`, so the [helpers](#helpers) load on every request. Once you confirm them, the installer runs the kit's post-install commands: `php artisan migrate`, which adds the two-factor authentication columns to the `users` table, and `php artisan storage:link`. It then writes a `.shopper-kit` file that lists every copied file and removes the kit package from your `composer.json`.
+The installer adds `app/helpers.php`, which the manifest lists in `autoload_files`, to the `autoload.files` of your `composer.json` and runs `composer dump-autoload`, so the [helpers](#helpers) load on every request. Once you confirm them, the installer runs the kit's post-install commands: `php artisan migrate`, which adds the two-factor authentication columns to the `users` table, `php artisan storage:link`, `npm install -D @tailwindcss/typography`, which also installs the npm packages of the Laravel skeleton, and `npm run build`. It then writes a `.shopper-kit` file that lists every copied file and removes the kit package from your `composer.json`.
 
 ## First Run
 
-The kit ships Blade views and a stylesheet, and it uses the `vite.config.js` and `resources/js/app.js` files of the Laravel skeleton. The post-install commands do not touch npm, so run these steps from the root of your project.
-
-<Steps>
-<Step>
-
-Install the npm packages and build the assets:
-
-```bash
-npm install
-npm run build
-```
-
-</Step>
-<Step>
-
-Start the development server:
+The post-install commands have already migrated the database, linked the storage folder and built the front-end assets, so you can start the development server:
 
 ```bash
 php artisan serve
 ```
 
-</Step>
-</Steps>
-
 The home page, the catalog, the categories, the search, the cart and the login and register pages now answer at `http://localhost:8000`. The checkout, account and settings pages send guests to the login page.
+
+The kit ships Blade views and a stylesheet, and it uses the `vite.config.js` and `resources/js/app.js` files of the Laravel skeleton. The assets are built into `public/build`. When you change a view or a file in `resources/css`, build them again with `npm run build`, or keep `npm run dev` running while you work.
 
 ### Store Data
 
@@ -395,7 +379,7 @@ The payment status of the order comes from the provider's webhooks, which `Payme
 
 ## Zones and Currency
 
-The starter kit uses Shopper's [zones](/3.x/zones) for multi-currency and regional pricing. The `ZoneSelector` component in the footer lets customers pick their country among the countries of the enabled zones. On the first visit, it opens a country dialog when the zones hold more than one country, and selects the country by itself when they hold only one. The `ZoneSessionManager` then stores a `CountryByZoneData` DTO in the session, with the zone, the country and its currency. Prices across the storefront follow the zone's currency.
+The starter kit uses Shopper's [zones](/3.x/zones) for multi-currency and regional pricing. The `ZoneSelector` component in the footer lets customers pick their country among the countries of the enabled zones. On the first visit, it opens a country dialog when the zones hold more than one country, and selects the country by itself when they hold only one. The `ZoneSessionManager` then stores the country code in the session and resolves it to a `CountryByZoneData` DTO with the zone, the country and its currency. Prices across the storefront follow the zone's currency.
 
 When a customer changes country, `ZoneSessionManager` moves the cart to the new zone. It releases any open payment session first, then, in one database transaction, removes the lines that have no price in the new currency, prices the other lines in the new currency, checks the discount codes again, resets the delivery option and the payment method, and clears the country of the cart addresses that is not in the new zone, keeping their other lines. The notice that tells the customer how many lines were removed is kept in the session until a page shows it, so it survives a redirect, such as to the email verification page. A cart already paid keeps its zone, with the message "This cart has already been paid. Complete the checkout to place the order." When a customer logs in, the kit moves their cart to the zone they were browsing.
 
@@ -425,13 +409,13 @@ The fonts are loaded in `resources/views/partials/head.blade.php`. The storefron
 
 ### Homepage Sections
 
-The homepage is composed of three independent Livewire components, each with its own view and cache.
+The homepage is composed of three independent Livewire components, each with its own view. The two that count products keep the IDs of their records in the cache, and read the records again on each visit.
 
 | Component | View | What it shows |
 |-----------|------|---------------|
-| `FeaturedCollections` | `pages/home/featured-collections.blade.php` | The three collections with the most products, cached for two hours |
-| `FeaturedProducts` | `pages/home/featured-products.blade.php` | Up to eight published products marked as featured, cached for 15 minutes per currency |
-| `ShopByCategory` | `pages/home/shop-by-category.blade.php` | Up to eight enabled root categories with products, cached for two hours |
+| `FeaturedCollections` | `pages/home/featured-collections.blade.php` | The three collections with the most products, chosen again every two hours |
+| `FeaturedProducts` | `pages/home/featured-products.blade.php` | Up to eight published products marked as featured, read on each visit |
+| `ShopByCategory` | `pages/home/shop-by-category.blade.php` | Up to eight enabled root categories with the most products, chosen again every two hours |
 
 Remove or reorder these components in `resources/views/pages/home.blade.php` to change the homepage layout.
 

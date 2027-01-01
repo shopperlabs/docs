@@ -44,10 +44,6 @@ composer update
 
 `--no-update` only writes the package to `composer.json`. Without it, `composer require` updates `shopper/upgrade` alone and keeps `shopper/framework` at its locked 2.x version, which the `^3.0` constraint refuses, so the command stops with a "fixed to v2.12.4 (lock file version) by a partial update" error.
 
-<Note>
-While 3.0 is in release candidates, Composer installs it only with `"minimum-stability": "rc"` and `"prefer-stable": true` in your `composer.json`. Shopper's own packages depend on each other at the release candidate version, so requiring `shopper/framework:^3.0@rc` alone is not enough.
-</Note>
-
 Shopper no longer installs `gehrisandro/tailwind-merge-laravel`. It registers the `$attributes->twMerge()` macro itself, so Blade components that call it keep working. An application that uses `twMergeFor()`, `withoutTwMergeClasses()`, the `@twMerge` directive or a `config/tailwind-merge.php` file requires the package in its own `composer.json`. The `ivanmitrikeski/laravel-shipping` package is no longer installed. Shopper now installs Laravel Scout, Laravel Sanctum, Laravel Passkeys, `league/csv`, `spatie/laravel-query-builder` and `giggsey/libphonenumber-for-php`.
 
 ## Running the Upgrade
@@ -959,7 +955,7 @@ use Shopper\Core\Events\Orders\OrderRefundFailed; // [!code ++]
 
 While the store has no email or street address, staff without `system.settings` land on the forbidden page with the message of the new `shopper::errors.403.store_not_initialized` key, where 2.x sent them to the setup wizard, which answered with a 403. The dashboard setup guide shows only to administrators and `system.settings` holders, where 2.x showed it to every staff member in place of the dashboard widgets.
 
-Laravel fills a missing key of a published `lang/vendor/shopper/{locale}/errors.php` from the package file. A locale Shopper does not ship (it ships `en`, `es`, `fr`, `sv` and `tr`) shows the message in the fallback locale until you add the key under `403`:
+Laravel fills a missing key of a published `lang/vendor/shopper/{locale}/errors.php` from the package file. A locale Shopper does not ship (it ships `en`, `es`, `fr`, `it`, `sv` and `tr`) shows the message in the fallback locale until you add the key under `403`:
 
 ```php title="lang/vendor/shopper/de/errors.php"
 '403' => [
@@ -968,6 +964,22 @@ Laravel fills a missing key of a published `lang/vendor/shopper/{locale}/errors.
 ```
 
 A copy of the forbidden view in `resources/views/vendor/shopper/livewire/pages/forbidden.blade.php` prints `{{ session('shopper_forbidden', __('shopper::errors.403.description')) }}` in place of the description, or it keeps showing the generic text. A custom dashboard page that renders `<livewire:shopper-setup-guide />` gates it with the `canAccessSettings()` method of the `Shopper\Traits\AuthorizesSettingsAccess` trait, as in [Replacing the Page](/3.x/dashboard#replacing-the-page). A page that extends `Shopper\Livewire\Pages\Dashboard` already has the check.
+
+### Arabic and Persian Translations
+
+**Likelihood of Impact: Low**
+
+*Affects stores whose staff use the admin panel in Arabic or Persian.*
+
+Shopper 2.13 ships the admin panel in Arabic and Persian. Shopper 3.0 displays these languages from right to left but does not ship their text, so the panel falls back to English. To keep the 2.13 translations, publish them before you update the packages:
+
+```bash
+php artisan vendor:publish --tag=shopper-translations
+php artisan vendor:publish --tag=shopper-core-translations
+php artisan vendor:publish --tag=shopper-cart-translations
+```
+
+In `lang/vendor/shopper`, `lang/vendor/shopper-core` and `lang/vendor/shopper-cart`, keep the `ar` or `fa` folder and delete the others, which would hide the text of 3.0. The text added since 2.13 shows in English until you translate it. Then add the language to the `locales` of `config/shopper/admin.php`, since the default list of 3.0 has neither, see [Languages](/3.x/languages#right-to-left-languages).
 
 ### Admin Links Use the Application URL
 

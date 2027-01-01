@@ -10,7 +10,7 @@ If you would rather start from a working storefront than from a blank page, Shop
 
 ## Available Kits
 
-Shopper maintains three kits. They cover the same pages: a home page, the product listing with categories, collections and search, the product page, the cart, a checkout that takes payment with Stripe, and a customer account with orders, addresses, and profile and security settings. They differ in the front-end stack.
+Shopper maintains four kits. Livewire, React and Vue are free, and the installer copies them into your Laravel application. Next.js is a paid kit that runs as a project of its own. They cover the same pages: a home page, the product listing with categories and collections, the product page, the cart, a checkout that takes payment with Stripe, and a customer account with orders and addresses. The three free kits add search, and profile and security settings. They differ in the front-end stack.
 
 ### Livewire
 
@@ -26,9 +26,15 @@ The [React Starter Kit](/3.x/react-starter-kit) is an [Inertia](https://inertiaj
 
 The [Vue Starter Kit](/3.x/vue-starter-kit) is an [Inertia](https://inertiajs.com/) storefront built with [Vue](https://vuejs.org/), TypeScript, [shadcn-vue](https://www.shadcn-vue.com/) and [Tailwind CSS](https://tailwindcss.com/). Like the React kit, it renders Inertia pages from Laravel controllers and calls the routes through Wayfinder.
 
+### Next.js
+
+The [Next.js Starter Kit](https://shopperphp.com/starter-kits) is a headless storefront built with [Next.js](https://nextjs.org/), React, TypeScript and [Tailwind CSS](https://tailwindcss.com/). It runs next to your Laravel application, and its server calls the [Store API](/3.x/store-api) through the [JavaScript SDK](/3.x/sdk), so the customer's token never reaches the browser.
+
+You buy this kit, then clone its private repository. The installer described below does not apply to it.
+
 ## Installing a Starter Kit
 
-A kit installs into a Laravel application where Shopper is installed. Start from a new application: the kit replaces files that the Laravel skeleton ships.
+A free kit installs into a Laravel application where Shopper is installed. Start from a new application: the kit replaces files that the Laravel skeleton ships.
 
 <Steps>
 <Step title="Create a Laravel application">

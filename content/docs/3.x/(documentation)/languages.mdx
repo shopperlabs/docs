@@ -1,0 +1,97 @@
+---
+title: Languages
+description: The languages of the admin panel, how to choose which ones it offers, how to add your own, and how right-to-left languages are displayed.
+---
+
+The admin panel ships in six languages: English, Spanish, French, Italian, Swedish and Turkish. Each user picks theirs from the language menu in the header, and the choice lasts for their session. Until they pick one, the panel uses the locale of the application, set by `APP_LOCALE` in your `.env` file.
+
+The language changes the text of the admin panel, the format of its dates and amounts, and the direction of the layout. Your catalog stays in the language your team writes it in.
+
+## Choosing the Languages
+
+The language menu lists the `locales` of `config/shopper/admin.php`. Each entry maps a locale code to the name shown in the menu and to a flag, named by its country code (ISO 3166-1 alpha-2, lowercase):
+
+```php title="config/shopper/admin.php"
+'locales' => [
+    'en' => ['label' => 'English', 'flag' => 'gb'],
+    'es' => ['label' => 'Español', 'flag' => 'es'],
+    'fr' => ['label' => 'Français', 'flag' => 'fr'],
+    'it' => ['label' => 'Italiano', 'flag' => 'it'],
+    'sv' => ['label' => 'Svenska', 'flag' => 'se'],
+    'tr' => ['label' => 'Türkçe', 'flag' => 'tr'],
+],
+```
+
+Remove the languages your team does not use. With a single language left, the menu disappears. A published file replaces the whole list, so a `config/shopper/admin.php` published with Shopper 2.x keeps its own languages until you add the new ones to it.
+
+The [Store API](/3.x/store-api#language) accepts the same list: a storefront that asks for a language outside of it gets the first one.
+
+## Adding a Language
+
+A language Shopper does not ship needs its translation files and an entry in the list. This example adds German. Copy the English files of the three packages that hold the text of the admin panel:
+
+```bash
+mkdir -p lang/vendor/shopper lang/vendor/shopper-core lang/vendor/shopper-cart
+
+cp -R vendor/shopper/framework/resources/lang/en lang/vendor/shopper/de
+cp -R vendor/shopper/core/resources/lang/en lang/vendor/shopper-core/de
+cp -R vendor/shopper/cart/resources/lang/en lang/vendor/shopper-cart/de
+```
+
+Translate the values and keep the keys. You can work in several passes: a key you remove from your copy is shown in the fallback locale of the application, `APP_FALLBACK_LOCALE`.
+
+| Folder | Text |
+|--------|------|
+| `lang/vendor/shopper` | Pages, forms, menus, emails and notifications of the admin panel |
+| `lang/vendor/shopper-core` | Order, payment and shipping statuses, product types and the other enum labels |
+| `lang/vendor/shopper-cart` | Discount and cart messages |
+
+Then add the language to the list:
+
+```php title="config/shopper/admin.php"
+'locales' => [
+    'en' => ['label' => 'English', 'flag' => 'gb'],
+    'de' => ['label' => 'Deutsch', 'flag' => 'de'],
+],
+```
+
+Tables, filters and form controls come from Filament, which has its own translations in more than 50 languages. Country names stay in English for a language Shopper does not ship.
+
+A complete translation is welcome in Shopper itself, where the other stores get it too: see [Contributing](/3.x/contributing).
+
+## Right-to-Left Languages
+
+The admin panel follows the direction of the language, with nothing to turn on. In Arabic, Persian, Hebrew, Urdu or Kurdish, the sidebar moves to the right, tables and forms read from right to left, slide-overs open from the left, and the arrows that show a direction are mirrored. Phone numbers, order numbers and signed quantities keep their own reading order, and the dashboard chart keeps its axis from left to right.
+
+Shopper 3.0 supports the layout of these languages and does not ship their translations. Add the one you need as described in [Adding a Language](#adding-a-language), with an entry such as this one for Arabic:
+
+```php title="config/shopper/admin.php"
+'locales' => [
+    'en' => ['label' => 'English', 'flag' => 'gb'],
+    'ar' => ['label' => 'العربية', 'flag' => 'sa'],
+],
+```
+
+Without the translation files, the panel reads from right to left but its text stays in English. A store that used Arabic or Persian on Shopper 2.13 can keep the files of that version, as explained in the [upgrade guide](/3.x/upgrade#arabic-and-persian-translations).
+
+### Your Own Pages
+
+The `dir` attribute is set on the `<html>` element of every admin page, so the pages and components you add follow the direction too, as long as their classes do. Use the logical utilities of Tailwind CSS, which name the start and the end of the line, in place of the left and right ones:
+
+| Left and right | Start and end |
+|----------------|---------------|
+| `ml-4`, `mr-4` | `ms-4`, `me-4` |
+| `pl-4`, `pr-4` | `ps-4`, `pe-4` |
+| `left-0`, `right-0` | `start-0`, `end-0` |
+| `text-left`, `text-right` | `text-start`, `text-end` |
+| `border-l`, `border-r` | `border-s`, `border-e` |
+
+Two cases need more than a class name. An icon that points forward or back takes `rtl:rotate-180`, and a phone number or a reference goes inside `<bdi>`, or the browser moves its `+` or `#` sign to the other end:
+
+```blade
+<x-untitledui-chevron-right class="size-4 rtl:rotate-180" aria-hidden="true" />
+
+<bdi>{{ $customer->phone_number }}</bdi>
+```
+
+These classes must be in the stylesheet your pages load. [Customize Shopper theme](/3.x/extending/control-panel#customize-shopper-theme) explains how to compile your own.

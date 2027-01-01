@@ -1,6 +1,6 @@
 {
   "title": "3.x",
-  "description": "Release candidate",
+  "description": "Latest",
   "root": "version",
   "pages": ["(documentation)", "(storefront)", "user-guide", "(extending)", "(addons)", "reference"]
 }
