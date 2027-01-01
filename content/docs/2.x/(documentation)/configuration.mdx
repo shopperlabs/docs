@@ -77,8 +77,11 @@ Available languages in the admin panel. Each entry maps a locale code to a displ
 'locales' => [
     'en' => ['label' => 'English', 'flag' => 'gb'],
     'fr' => ['label' => 'Français', 'flag' => 'fr'],
+    'ar' => ['label' => 'العربية', 'flag' => 'sa'],
 ],
 ```
+
+Shopper also ships translations for Spanish (`es`), Persian (`fa`) and Turkish (`tr`): add an entry to offer them. With Arabic or Persian, the admin panel reads from right to left, and there is nothing else to turn on. A `config/shopper/admin.php` published before 2.13 does not have the Arabic entry.
 
 ### Custom Pages
 
