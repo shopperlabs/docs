@@ -27,8 +27,8 @@ export const links = {
   contributing: 'https://github.com/shopperlabs/shopper/blob/3.x/CONTRIBUTING.md',
   demo: 'https://demo.shopperphp.com',
   blog: `${siteUrl}/blog`,
-  discord: 'https://laravelshopper.dev/discord',
-  x: 'https://x.com/laravelshopper',
+  discord: 'https://shopperphp.com/discord',
+  x: 'https://x.com/shopperphp',
 };
 
 const getContentUrl =createGetUrl(docsContentRoute);
